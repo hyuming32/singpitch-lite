@@ -5913,3 +5913,329 @@ button:disabled {
 .practice-page.is-phone.has-midi-seek .midi-mixer-popover {
   bottom: 74px;
 }
+
+/* === 卡拉OK 頁與 MIDI 頁連動按鈕 === */
+.midi-karaoke-btn,
+.midi-karaoke-jump-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--cyan);
+  background-color: rgba(66, 223, 208, 0.12);
+  color: var(--cyan);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.midi-notice-warn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.karaoke-page {
+  flex: 1;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.karaoke-loading {
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+}
+
+.karaoke-loading-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.karaoke-loading-progress {
+  width: min(280px, 80%);
+  height: 8px;
+}
+
+.karaoke-library-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.karaoke-library-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.karaoke-library-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.karaoke-song-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.karaoke-song-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.karaoke-song-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.karaoke-song-item-title {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karaoke-song-item-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.karaoke-player-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.karaoke-back-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.karaoke-song-heading {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.karaoke-song-title {
+  margin: 0;
+  font-size: 17px;
+}
+
+.karaoke-song-artist {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.karaoke-stage {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  height: clamp(160px, 32vh, 260px);
+  overflow: hidden;
+}
+
+.karaoke-lyrics-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.karaoke-transport {
+  background-color: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.karaoke-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.karaoke-time {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+}
+
+.karaoke-seek-slider {
+  flex: 1;
+}
+
+.karaoke-play-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.karaoke-play-btn {
+  padding: 9px 18px;
+  border-radius: 9px;
+  border: 1px solid var(--blue);
+  background-color: var(--blue-bg);
+  color: var(--blue-text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.karaoke-mode-switch {
+  display: flex;
+  gap: 6px;
+}
+
+.karaoke-mode-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.karaoke-mode-btn.is-active {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background-color: rgba(66, 223, 208, 0.12);
+}
+
+.karaoke-controls-grid {
+  background-color: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+}
+
+.karaoke-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.karaoke-slider-field strong {
+  color: var(--text);
+}
+
+.karaoke-offset-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.karaoke-offset-row strong {
+  color: var(--text);
+}
+
+.karaoke-offset-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.karaoke-step-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.karaoke-perf-details {
+  background-color: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.karaoke-perf-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.karaoke-perf-grid {
+  margin: 10px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 12px;
+}
+
+.karaoke-perf-grid dt {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.karaoke-perf-grid dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .karaoke-page {
+    padding: 12px 12px calc(76px + env(safe-area-inset-bottom));
+  }
+}

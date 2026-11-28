@@ -7,6 +7,7 @@ import {
   type MidiSongSettings,
 } from '../state/midiLibrary';
 import { createPracticeLogStore } from '../state/practiceLogStore';
+import { createSongPackStore } from '../state/songPackStore';
 import {
   loadSettings,
   saveSettings,
@@ -21,6 +22,7 @@ import {
   type AppRoute,
 } from './appPracticeState';
 import { ErrorBoundary } from './ErrorBoundary';
+import { KaraokePage } from './karaoke/KaraokePage';
 import { PracticeLogPage } from './log/PracticeLogPage';
 import { MidiPage, type MidiPracticeSource } from './midi/MidiPage';
 import { PatternMenu } from './PatternMenu';
@@ -69,15 +71,16 @@ function writePracticeSession(session: ActivePracticeSession): void {
   }
 }
 
-function parseHashRoute(hash: string): AppRoute {
+export function parseHashRoute(hash: string): AppRoute {
   const cleaned = hash.replace(/^#/, '');
   if (cleaned === '/practice') return 'practice';
   if (cleaned === '/midi') return 'midi';
+  if (cleaned === '/karaoke') return 'karaoke';
   if (cleaned === '/log') return 'log';
   return 'scale';
 }
 
-function navigateTo(route: AppRoute): void {
+export function navigateTo(route: AppRoute): void {
   const target =
     route === 'scale'
       ? '#/'
@@ -85,7 +88,9 @@ function navigateTo(route: AppRoute): void {
         ? '#/practice'
         : route === 'midi'
           ? '#/midi'
-          : '#/log';
+          : route === 'karaoke'
+            ? '#/karaoke'
+            : '#/log';
   if (window.location.hash !== target) {
     window.location.hash = target;
   }
@@ -105,6 +110,10 @@ export function AppShell() {
   const logStore = useMemo(() => createPracticeLogStore(), []);
   const midiStore = useMemo(() => createMidiStore(), []);
   const lyricsStore = useMemo(() => createLyricsStore(), []);
+  const songPackStore = useMemo(() => createSongPackStore(), []);
+  const [pendingKaraokeSongId, setPendingKaraokeSongId] = useState<string | null>(
+    null,
+  );
   const [practiceSource, setPracticeSource] = useState<'scale' | 'midi'>(() => {
     const sess = readPracticeSession();
     return sess?.mode === 'midi' ? 'midi' : 'scale';
@@ -352,6 +361,13 @@ export function AppShell() {
               </button>
               <button
                 type="button"
+                className={`nav-tab ${route === 'karaoke' ? 'is-active' : ''}`}
+                onClick={() => navigateTo('karaoke')}
+              >
+                卡拉OK
+              </button>
+              <button
+                type="button"
                 className={`nav-tab ${route === 'log' ? 'is-active' : ''}`}
                 onClick={() => navigateTo('log')}
               >
@@ -382,7 +398,9 @@ export function AppShell() {
               ? '音階練習'
               : route === 'midi'
                 ? 'MIDI 練唱'
-                : '練習紀錄'}
+                : route === 'karaoke'
+                  ? '卡拉OK'
+                  : '練習紀錄'}
           </h1>
           <div className="mobile-topbar-actions">
             {customNoticeOpen && (
@@ -452,8 +470,23 @@ export function AppShell() {
                 initialSource={activeMidiSource}
                 store={midiStore}
                 lyricsStore={lyricsStore}
+                songPackStore={songPackStore}
+                onOpenKaraoke={(songId) => {
+                  setPendingKaraokeSongId(songId);
+                  navigateTo('karaoke');
+                }}
               />
             </>
+          )}
+
+          {route === 'karaoke' && (
+            <KaraokePage
+              songPackStore={songPackStore}
+              midiStore={midiStore}
+              lyricsStore={lyricsStore}
+              initialSongId={pendingKaraokeSongId}
+              onClearInitialSong={() => setPendingKaraokeSongId(null)}
+            />
           )}
 
           {route === 'log' && (
@@ -481,6 +514,13 @@ export function AppShell() {
             onClick={() => navigateTo('midi')}
           >
             MIDI
+          </button>
+          <button
+            type="button"
+            className={`mobile-tab ${route === 'karaoke' ? 'is-active' : ''}`}
+            onClick={() => navigateTo('karaoke')}
+          >
+            卡拉OK
           </button>
           <button
             type="button"

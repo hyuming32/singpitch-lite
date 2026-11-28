@@ -28,15 +28,15 @@ import {
   buildMidiLyricsDocument,
   parseSubtitleFile,
 } from '../../core/lyrics';
-import { isSongPack, parseSongPack } from '../../core/songPack';
+import { isSongPack } from '../../core/songPack';
 import {
   createLyricsStore,
   type ImportedLyricsEntry,
   type LyricsStore,
 } from '../../state/lyricsStore';
+import { importSongPackBytes } from '../../state/songPackImport';
 import {
   createSongPackStore,
-  songPackDataToEntry,
   type SongPackStore,
 } from '../../state/songPackStore';
 import {
@@ -85,6 +85,7 @@ interface MidiPageProps {
   store?: MidiStore;
   lyricsStore?: LyricsStore;
   songPackStore?: SongPackStore;
+  onOpenKaraoke?: (songId: string) => void;
 }
 
 const CONFIDENCE_LABEL: Record<KeyConfidence, string> = {
@@ -184,6 +185,7 @@ export function MidiPage({
   store: propStore,
   lyricsStore: propLyricsStore,
   songPackStore: propSongPackStore,
+  onOpenKaraoke,
 }: MidiPageProps) {
   const store = useMemo(() => propStore ?? createMidiStore(), [propStore]);
   const lyricsStore = useMemo(
@@ -201,6 +203,10 @@ export function MidiPage({
   const [loadingList, setLoadingList] = useState(true);
   const [importError, setImportError] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [importedKaraokeOnlyId, setImportedKaraokeOnlyId] = useState<
+    string | null
+  >(null);
+  const [songPackIds, setSongPackIds] = useState<Set<string>>(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [importedLyrics, setImportedLyrics] =
     useState<ImportedLyricsEntry | null>(
@@ -233,15 +239,15 @@ export function MidiPage({
     MidiTrackRole
   > | null>(null);
 
-  // 載入曲庫清單
+  // 載入曲庫清單與歌曲包清單
   useEffect(() => {
     let cancelled = false;
     setLoadingList(true);
-    store
-      .list()
-      .then((items) => {
+    Promise.all([store.list(), songPackStore.list().catch(() => [])])
+      .then(([items, packs]) => {
         if (!cancelled) {
           setLibrary(items);
+          setSongPackIds(new Set(packs.map((p) => p.id)));
           setLoadingList(false);
         }
       })
@@ -253,7 +259,7 @@ export function MidiPage({
     return () => {
       cancelled = true;
     };
-  }, [store]);
+  }, [store, songPackStore]);
 
   // 載入目前曲目的匯入字幕（若從初始來源進來且尚未帶入）
   const activeItemId = activeItem?.id ?? null;
@@ -444,63 +450,37 @@ export function MidiPage({
 
     setImportError(null);
     setImportNotice(null);
+    setImportedKaraokeOnlyId(null);
     try {
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
 
       if (isSongPack(bytes)) {
-        const pack = parseSongPack(bytes);
-        const existingPack = await songPackStore.get(pack.song.id);
-        if (existingPack) {
-          const confirmed = window.confirm(
-            `曲庫中已有「${pack.song.title}」，是否取代？`,
-          );
-          if (!confirmed) {
-            return;
-          }
+        const res = await importSongPackBytes(bytes, {
+          songPackStore,
+          midiStore: store,
+          lyricsStore,
+        });
+        if (res.cancelled) {
+          return;
         }
+        setSongPackIds((prev) => new Set(prev).add(res.pack.song.id));
 
-        const importedAt = new Date().toISOString();
-        await songPackStore.put(songPackDataToEntry(pack, importedAt));
-
-        if (!pack.midiBytes) {
+        if (!res.midiInfo) {
           setImportNotice(
-            `已匯入「${pack.song.title}」：這首沒有旋律 MIDI，之後可在卡拉OK 頁播放`,
+            `已匯入「${res.pack.song.title}」：這首沒有旋律 MIDI，之後可在卡拉OK 頁播放`,
           );
+          setImportedKaraokeOnlyId(res.pack.song.id);
           return;
         }
 
-        const midiBytes = pack.midiBytes;
-        const asset = parseMidi(midiBytes);
-        const hash = fnv1aHash(midiBytes);
-
-        // 若同 id 取代時 MIDI hash 變動，保留舊個人設定（移調、混音、A–B、字幕偏移）
-        const prevMidi = await store.get(pack.song.id);
-        if (prevMidi && prevMidi.hash !== hash && !loadMidiSongSettings(hash)) {
-          const prevSettings = loadMidiSongSettings(prevMidi.hash);
-          if (prevSettings) {
-            saveMidiSongSettings(hash, prevSettings);
-          }
-        }
-
-        const lyricsEntry: ImportedLyricsEntry = {
-          id: pack.song.id,
-          fileName: 'lyrics.json',
-          importedAt,
-          document: pack.lyrics,
-        };
-        await lyricsStore.put(lyricsEntry);
-
-        const displayName = pack.song.artist
-          ? `${pack.song.title}－${pack.song.artist}`
-          : pack.song.title;
         await activateImportedMidi(
-          pack.song.id,
-          hash,
-          displayName,
-          midiBytes,
-          asset,
-          lyricsEntry,
+          res.midiInfo.id,
+          res.midiInfo.hash,
+          res.midiInfo.displayName,
+          res.midiInfo.midiBytes,
+          res.midiInfo.asset,
+          res.midiInfo.lyricsEntry,
         );
         return;
       }
@@ -694,9 +674,18 @@ export function MidiPage({
             </p>
           )}
           {importNotice && (
-            <p className="midi-notice-warn" role="status">
-              {importNotice}
-            </p>
+            <div className="midi-notice-warn" role="status">
+              <span>{importNotice}</span>
+              {importedKaraokeOnlyId && onOpenKaraoke && (
+                <button
+                  type="button"
+                  className="midi-karaoke-jump-btn"
+                  onClick={() => onOpenKaraoke(importedKaraokeOnlyId)}
+                >
+                  到卡拉OK 播放
+                </button>
+              )}
+            </div>
           )}
           {importError && (
             <p className="midi-notice-error" role="alert">
@@ -757,14 +746,25 @@ export function MidiPage({
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        className="midi-del-btn"
-                        aria-label={`刪除 ${item.name}`}
-                        onClick={() => setConfirmDeleteId(item.id)}
-                      >
-                        刪除
-                      </button>
+                      <>
+                        {songPackIds.has(item.id) && onOpenKaraoke && (
+                          <button
+                            type="button"
+                            className="midi-karaoke-btn"
+                            onClick={() => onOpenKaraoke(item.id)}
+                          >
+                            卡拉OK
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="midi-del-btn"
+                          aria-label={`刪除 ${item.name}`}
+                          onClick={() => setConfirmDeleteId(item.id)}
+                        >
+                          刪除
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>

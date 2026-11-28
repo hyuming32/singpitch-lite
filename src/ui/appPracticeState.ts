@@ -13,7 +13,7 @@ import {
 } from '../state/midiLibrary';
 import type { MidiPracticeSource } from './midi/MidiPage';
 
-export type AppRoute = 'scale' | 'practice' | 'midi' | 'log';
+export type AppRoute = 'scale' | 'practice' | 'midi' | 'karaoke' | 'log';
 
 export interface ActivePracticeSession {
   mode: 'scale' | 'midi';

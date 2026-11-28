@@ -8,24 +8,30 @@ interface MidiMixerPopoverProps {
   mixer: MidiMixerSettings;
   hasAccompTracks: boolean;
   hasRhythmTracks: boolean;
+  hasBackingTrack?: boolean;
   onChange: (next: MidiMixerSettings) => void;
   onClose: () => void;
 }
 
 interface ChannelRowDef {
-  key: 'vocal' | 'accomp' | 'rhythm';
+  key: 'vocal' | 'accomp' | 'rhythm' | 'backing';
   label: string;
-  enabledKey: 'vocalEnabled' | 'accompEnabled' | 'rhythmEnabled';
-  volumeKey: 'vocalVolume' | 'accompVolume' | 'rhythmVolume';
+  enabledKey:
+    | 'vocalEnabled'
+    | 'accompEnabled'
+    | 'rhythmEnabled'
+    | 'backingEnabled';
+  volumeKey: 'vocalVolume' | 'accompVolume' | 'rhythmVolume' | 'backingVolume';
   emptyHint?: string;
 }
 
-/** 練唱頁 MIDI 混音器小面板（主唱示範／伴奏／節奏組，各有開關與 0–100% 音量滑桿） */
+/** 練唱頁 MIDI 混音器小面板（主唱示範／伴奏／節奏組／伴奏音檔，各有開關與 0–100% 音量滑桿） */
 export function MidiMixerPopover({
   open,
   mixer,
   hasAccompTracks,
   hasRhythmTracks,
+  hasBackingTrack = false,
   onChange,
   onClose,
 }: MidiMixerPopoverProps) {
@@ -54,6 +60,16 @@ export function MidiMixerPopover({
       volumeKey: 'rhythmVolume',
       ...(!hasRhythmTracks ? { emptyHint: '（未指定節奏軌）' } : {}),
     },
+    ...(hasBackingTrack
+      ? [
+          {
+            key: 'backing' as const,
+            label: '伴奏音檔',
+            enabledKey: 'backingEnabled' as const,
+            volumeKey: 'backingVolume' as const,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -85,8 +101,8 @@ export function MidiMixerPopover({
 
       <div className="midi-mixer-rows">
         {rows.map((row) => {
-          const enabled = mixer[row.enabledKey];
-          const volume = mixer[row.volumeKey];
+          const enabled = mixer[row.enabledKey] ?? true;
+          const volume = mixer[row.volumeKey] ?? 80;
           return (
             <div key={row.key} className="midi-mixer-row">
               <div className="midi-mixer-row-top">

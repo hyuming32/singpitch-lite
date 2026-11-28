@@ -328,3 +328,72 @@ describe('shouldShowAccompSpeakerHint（喇叭干擾提示出現條件）', () =
     ).toBe(false);
   });
 });
+
+describe('buildMidiMixLayers backingSegments（伴奏音檔時間對應）', () => {
+  it('有／無預備拍、從第 3 小節開始、speed 50% 與 150%、repeats 3', () => {
+    // 120 BPM, 4/4：每小節 2 秒；第 3..4 小節 songStart = 4.0，regionDur = 4.0
+    const asset = makeMultiTrackAsset();
+    const roles = autoAssignTrackRoles(asset);
+
+    // 無預備拍、speed 50%、repeats 3
+    const slowNoCountIn = buildMidiMixLayers(asset, {
+      trackRoles: roles,
+      startBar: 3,
+      endBar: 4,
+      speedPercent: 50,
+      repeats: 3,
+      countIn: false,
+      mode: 'follow',
+    });
+    // passDur = 4.0 / 0.5 = 8.0
+    expect(slowNoCountIn.backingSegments).toEqual([
+      { start: 0, dur: 8, songStart: 4 },
+      { start: 8, dur: 8, songStart: 4 },
+      { start: 16, dur: 8, songStart: 4 },
+    ]);
+
+    // 有預備拍、speed 150%、repeats 3
+    // beatSec = 60 / (120 * 1.5) = 1/3 秒，4 拍預備拍 = 4/3 秒
+    // passDur = 4.0 / 1.5 = 8/3 秒
+    const fastWithCountIn = buildMidiMixLayers(asset, {
+      trackRoles: roles,
+      startBar: 3,
+      endBar: 4,
+      speedPercent: 150,
+      repeats: 3,
+      countIn: true,
+      mode: 'follow',
+    });
+    const countInSec = 4 * (60 / (120 * 1.5));
+    const passDur = 4 / 1.5;
+    expect(fastWithCountIn.backingSegments).toHaveLength(3);
+    for (let p = 0; p < 3; p++) {
+      expect(fastWithCountIn.backingSegments[p]!.start).toBeCloseTo(
+        countInSec + p * passDur,
+        6,
+      );
+      expect(fastWithCountIn.backingSegments[p]!.dur).toBeCloseTo(passDur, 6);
+      expect(fastWithCountIn.backingSegments[p]!.songStart).toBeCloseTo(4, 6);
+    }
+  });
+
+  it('listen-then-sing 模式的試聽遍也包含段落', () => {
+    const asset = makeMultiTrackAsset();
+    const roles = autoAssignTrackRoles(asset);
+    const layers = buildMidiMixLayers(asset, {
+      trackRoles: roles,
+      startBar: 3,
+      endBar: 4,
+      speedPercent: 100,
+      repeats: 2,
+      countIn: true,
+      mode: 'listen-then-sing',
+    });
+    // 1 試聽遍 + 2 重複遍 = 3 段；預備拍 = 2 秒，每遍 = 4 秒
+    expect(layers.backingSegments).toEqual([
+      { start: 2, dur: 4, songStart: 4 },
+      { start: 6, dur: 4, songStart: 4 },
+      { start: 10, dur: 4, songStart: 4 },
+    ]);
+  });
+});

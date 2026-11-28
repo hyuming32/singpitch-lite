@@ -62,6 +62,10 @@ import {
   type MidiMixerSettings,
   type MidiSongSettings,
 } from '../../state/midiLibrary';
+import {
+  createSongPackStore,
+  type SongPackStore,
+} from '../../state/songPackStore';
 import { micCtxSecToSongSec } from '../../mic/latency';
 import {
   MicController,
@@ -193,6 +197,7 @@ interface PracticePageProps {
   midiSource?: MidiPracticeSource | null;
   onUpdateMidiSongSettings?: (hash: string, next: MidiSongSettings) => void;
   practiceLogStore?: PracticeLogStore;
+  songPackStore?: SongPackStore;
   onBack: () => void;
 }
 
@@ -214,6 +219,7 @@ export function PracticePage({
   midiSource = null,
   onUpdateMidiSongSettings,
   practiceLogStore,
+  songPackStore: propSongPackStore,
   onBack,
 }: PracticePageProps) {
   const isMidiMode = Boolean(midiSource);
@@ -222,6 +228,12 @@ export function PracticePage({
     () => practiceLogStore ?? createPracticeLogStore(),
     [practiceLogStore],
   );
+  const songPackStore = useMemo(
+    () => propSongPackStore ?? createSongPackStore(),
+    [propSongPackStore],
+  );
+  const [hasBackingTrack, setHasBackingTrack] = useState(false);
+  const [backingLoading, setBackingLoading] = useState(false);
   const logSessionRef = useRef<PracticeSessionState | null>(null);
   const [bpmEditing, setBpmEditing] = useState(false);
   const viewport = usePracticeViewport(bpmEditing);
@@ -612,7 +624,10 @@ export function PracticePage({
         midiMixer.accompVolume > 0) ||
         (midiMixLayers?.hasRhythmTracks &&
           midiMixer.rhythmEnabled &&
-          midiMixer.rhythmVolume > 0),
+          midiMixer.rhythmVolume > 0) ||
+        (hasBackingTrack &&
+          (midiMixer.backingEnabled ?? true) &&
+          (midiMixer.backingVolume ?? 80) > 0),
     );
 
   const effectiveBpm = midiBuild?.res
@@ -1119,11 +1134,68 @@ export function PracticePage({
     ],
   );
 
+  // MIDI 練唱模式：背景檢查歌曲包是否有伴奏音檔（music.mp3），換歌或離開時釋放
+  useEffect(() => {
+    if (!isMidiMode || !midiSource?.id) {
+      setHasBackingTrack(false);
+      setBackingLoading(false);
+      engine.clearBacking();
+      return;
+    }
+    let cancelled = false;
+    setHasBackingTrack(false);
+    setBackingLoading(false);
+
+    void (async () => {
+      try {
+        const entry = await songPackStore.get(midiSource.id);
+        if (cancelled) return;
+        if (!entry?.musicBlob) {
+          engine.clearBacking();
+          return;
+        }
+        setHasBackingTrack(true);
+        setBackingLoading(true);
+        const buf = await entry.musicBlob.arrayBuffer();
+        if (cancelled) return;
+        await engine.loadBacking(buf);
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setBackingLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      engine.clearBacking();
+    };
+  }, [engine, isMidiMode, midiSource?.id, songPackStore]);
+
+  const syncBackingMap = useCallback(() => {
+    if (!isMidiMode || !midiMixLayers || !buildMidiSource) {
+      return;
+    }
+    const speedFactor =
+      Math.max(50, Math.min(150, buildMidiSource.songSettings.speedPercent)) /
+      100;
+    const transpose = Math.max(
+      -12,
+      Math.min(12, Math.round(buildMidiSource.songSettings.transposeSemitones)),
+    );
+    engine.setBackingMap(midiMixLayers.backingSegments, speedFactor, transpose);
+  }, [buildMidiSource, engine, isMidiMode, midiMixLayers]);
+
   // 設定或練習變更時重新載入音訊時間表
   useEffect(() => {
     if (!exercise) return;
     engine.setA4(settings.a4);
     engine.load(exercise, compileOptions);
+    syncBackingMap();
     const pendingKey = pendingSeekKeyRef.current;
     if (pendingKey) {
       pendingSeekKeyRef.current = null;
@@ -1169,6 +1241,7 @@ export function PracticePage({
     engine,
     exercise,
     compileOptions,
+    syncBackingMap,
     settings.a4,
     settings.bpm,
     settings.pianoDuringSing,
@@ -1190,17 +1263,23 @@ export function PracticePage({
       const rhythmGain = midiMixer.rhythmEnabled
         ? midiMixer.rhythmVolume / 100
         : 0;
+      const backingGain =
+        hasBackingTrack && (midiMixer.backingEnabled ?? true)
+          ? (midiMixer.backingVolume ?? 80) / 100
+          : 0;
       engine.setGain('melody', vocalGain);
       engine.setGain('melodySing', vocalGain);
       engine.setGain('accomp', accompGain);
       engine.setGain('rhythm', rhythmGain);
+      engine.setGain('backing', backingGain);
     } else {
       engine.setGain('melody', 1);
       engine.setGain('melodySing', settings.singPianoVolume / 100);
       engine.setGain('accomp', 0);
       engine.setGain('rhythm', 0);
+      engine.setGain('backing', 0);
     }
-  }, [engine, isMidiMode, midiMixer, settings.singPianoVolume]);
+  }, [engine, hasBackingTrack, isMidiMode, midiMixer, settings.singPianoVolume]);
 
   useEffect(() => {
     if (
@@ -1742,6 +1821,7 @@ export function PracticePage({
 
       engine.setA4(settings.a4);
       engine.load(exercise, compileOptions);
+      syncBackingMap();
       engine.setGain('metro', effectiveMetronome ? 1 : 0);
       if (isMidiMode) {
         const vocalGain = midiMixer.vocalEnabled
@@ -1757,9 +1837,16 @@ export function PracticePage({
           'rhythm',
           midiMixer.rhythmEnabled ? midiMixer.rhythmVolume / 100 : 0,
         );
+        engine.setGain(
+          'backing',
+          hasBackingTrack && (midiMixer.backingEnabled ?? true)
+            ? (midiMixer.backingVolume ?? 80) / 100
+            : 0,
+        );
       } else {
         engine.setGain('melody', 1);
         engine.setGain('melodySing', settings.singPianoVolume / 100);
+        engine.setGain('backing', 0);
       }
       const currentSec = lastPosRef.current.sec;
       lastLoopCheckSecRef.current = currentSec;
@@ -3238,6 +3325,12 @@ export function PracticePage({
             </div>
           )}
 
+          {backingLoading && (
+            <div className="screenshot-toast" role="status" aria-live="polite">
+              正在載入伴奏…
+            </div>
+          )}
+
           {screenshotToast &&
             (screenshotToast.pendingShare ? (
               <button
@@ -3518,6 +3611,7 @@ export function PracticePage({
           mixer={midiMixer}
           hasAccompTracks={Boolean(midiMixLayers?.hasAccompTracks)}
           hasRhythmTracks={Boolean(midiMixLayers?.hasRhythmTracks)}
+          hasBackingTrack={hasBackingTrack}
           onChange={(nextMixer: MidiMixerSettings) => {
             if (midiSource && onUpdateMidiSongSettings) {
               onUpdateMidiSongSettings(midiSource.hash, {

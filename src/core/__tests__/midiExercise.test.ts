@@ -300,3 +300,108 @@ describe('buildMidiExercise', () => {
     expect(singOns).toHaveLength(0);
   });
 });
+
+function writeVarLen(val: number): number[] {
+  const bytes: number[] = [val & 0x7f];
+  let v = val >>> 7;
+  while (v > 0) {
+    bytes.unshift((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  return bytes;
+}
+
+function buildPickupMidi(
+  pickupBeats: number,
+  pickupSecPerBeat: number,
+  mainSecPerBeat: number,
+): Uint8Array {
+  const ppq = 480;
+  const tempoEvent = (secPerBeat: number) => {
+    const us = Math.round(secPerBeat * 1_000_000);
+    return [0xff, 0x51, 0x03, (us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff];
+  };
+  const timeSigEvent = (num: number, denPow2: number) => [
+    0xff, 0x58, 0x04, num, denPow2, 24, 8,
+  ];
+
+  // 軌 0: tick 0 放弱起拍號與 tempo；tick pickupBeats*480 放 4/4 與主 tempo
+  const trk0: number[] = [
+    0x00,
+    ...timeSigEvent(pickupBeats, 2),
+    0x00,
+    ...tempoEvent(pickupSecPerBeat),
+    ...writeVarLen(pickupBeats * ppq),
+    ...timeSigEvent(4, 2),
+    0x00,
+    ...tempoEvent(mainSecPerBeat),
+    ...writeVarLen(8 * ppq),
+    0xff, 0x2f, 0x00,
+  ];
+
+  // 軌 1: 放幾個音符讓 parseMidi 有效（到第 3 小節之後）
+  const trk1: number[] = [
+    ...writeVarLen(pickupBeats * ppq),
+    0x90, 60, 90,
+    ...writeVarLen(ppq),
+    0x80, 60, 0,
+    ...writeVarLen(4 * ppq),
+    0x90, 62, 90,
+    ...writeVarLen(ppq),
+    0x80, 62, 0,
+    0x00, 0xff, 0x2f, 0x00,
+  ];
+
+  const makeTrackChunk = (data: number[]) => {
+    const len = data.length;
+    return [
+      0x4d, 0x54, 0x72, 0x6b,
+      (len >> 24) & 0xff, (len >> 16) & 0xff, (len >> 8) & 0xff, len & 0xff,
+      ...data,
+    ];
+  };
+
+  const header = [
+    0x4d, 0x54, 0x68, 0x64,
+    0, 0, 0, 6,
+    0, 1,
+    0, 2,
+    (ppq >> 8) & 0xff, ppq & 0xff,
+  ];
+
+  return new Uint8Array([
+    ...header,
+    ...makeTrackChunk(trk0),
+    ...makeTrackChunk(trk1),
+  ]);
+}
+
+describe('弱起小節（拍號變化與多段 tempo）computeMidiBars', () => {
+  it('1/4 弱起（0.5s/拍）接 4/4（120 BPM，first_beat 0.5）', () => {
+    const midiBytes = buildPickupMidi(1, 0.5, 0.5);
+    const asset = parseMidi(midiBytes);
+    const bars = computeMidiBars(asset);
+
+    expect(bars.length).toBeGreaterThanOrEqual(3);
+    expect(bars[0]!.beatsInBar).toBe(1);
+    expect(bars[0]!.numerator).toBe(1);
+    expect(bars[0]!.denominator).toBe(4);
+    expect(Math.abs(bars[1]!.start - 0.5)).toBeLessThanOrEqual(0.001);
+    expect(bars[1]!.beatsInBar).toBe(4);
+    expect(Math.abs(bars[2]!.start - (0.5 + 2.0))).toBeLessThanOrEqual(0.001);
+  });
+
+  it('3/4 弱起（0.4333s/拍）接 4/4（120 BPM，first_beat 1.3）', () => {
+    const midiBytes = buildPickupMidi(3, 0.4333, 0.5);
+    const asset = parseMidi(midiBytes);
+    const bars = computeMidiBars(asset);
+
+    expect(bars.length).toBeGreaterThanOrEqual(3);
+    expect(bars[0]!.beatsInBar).toBe(3);
+    expect(bars[0]!.numerator).toBe(3);
+    expect(bars[0]!.denominator).toBe(4);
+    expect(Math.abs(bars[1]!.start - 1.3)).toBeLessThanOrEqual(0.001);
+    expect(bars[1]!.beatsInBar).toBe(4);
+    expect(Math.abs(bars[2]!.start - (1.3 + 2.0))).toBeLessThanOrEqual(0.001);
+  });
+});

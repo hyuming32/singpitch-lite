@@ -337,6 +337,58 @@ describe('字幕格式解析（LRC / ASS / UltraStar / JSON 與錯誤行號）',
     ]);
   });
 
+  it('parseKarokeJson 支援 lyrics_detail 的 punct、注音、reading_user 優先、輕聲與無效注音忽略', () => {
+    const json = JSON.stringify({
+      version: 1,
+      display: { zhuyin: true, neutral_tone: false },
+      lines: [
+        {
+          time: 1.0,
+          text: '夢，了！',
+          sung: true,
+          tokens: [
+            {
+              t: '夢',
+              kind: 'han',
+              reading: 'ㄇㄥˋ',
+              reading_user: 'ㄇㄥˊ',
+              start: 1.0,
+              end: 1.5,
+            },
+            { t: '，', kind: 'punct' },
+            {
+              t: '了',
+              kind: 'han',
+              reading: '˙ㄌㄜ',
+              reading_user: 'invalid_zhuyin',
+              start: 1.5,
+              end: 2.0,
+            },
+            {
+              t: '！',
+              kind: 'punct',
+              start: null,
+              end: null,
+            },
+            {
+              t: '無時',
+              kind: 'han',
+              reading: '˙ㄌㄜˊ',
+            },
+          ],
+        },
+      ],
+    });
+    const doc = parseKarokeJson(json);
+    expect(doc.display).toEqual({ zhuyin: true, neutralTone: false });
+    expect(doc.lines).toHaveLength(1);
+    expect(doc.lines[0]!.text).toBe('夢，了！');
+    expect(doc.lines[0]!.tokens).toEqual([
+      { text: '夢', start: 1.0, end: 1.5, reading: 'ㄇㄥˊ' },
+      { text: '了', start: 1.5, end: 2.0, reading: '˙ㄌㄜ', neutral: true },
+    ]);
+  });
+
   it('超過 5000 行、單行超過 500 字與格式錯誤皆回傳含「第 N 行：」訊息', () => {
     const over5000 = Array.from(
       { length: 5001 },

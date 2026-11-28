@@ -16,6 +16,10 @@ export interface LyricToken {
   start: number;
   /** 終點時間（原曲秒數；經換算函式後為單遍相對秒數） */
   end: number;
+  /** 注音讀音（來自 lyrics_detail，經 validReading 驗證） */
+  reading?: string;
+  /** 是否為輕聲（注音以「˙」開頭） */
+  neutral?: boolean;
 }
 
 export interface LyricLine {
@@ -32,6 +36,8 @@ export interface LyricDocument {
   title?: string;
   artist?: string;
   encoding?: string;
+  /** 字幕顯示設定（來自 lyrics_detail） */
+  display?: { zhuyin: boolean; neutralTone: boolean };
 }
 
 export interface KaraokeSegment {
@@ -735,6 +741,21 @@ export function parseUltraStar(text: string): LyricDocument {
   };
 }
 
+const ZHUYIN_SYMBOLS =
+  'ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦㄧㄨㄩㄪㄫㄬ';
+const VALID_READING_RE = new RegExp(
+  `^(˙)?[${ZHUYIN_SYMBOLS}]{1,4}[ˊˇˋ]?$`,
+);
+
+/** 驗證注音格式是否合法（移植自 Karoke validReading） */
+export function validReading(v: unknown): v is string {
+  return (
+    typeof v === 'string' &&
+    VALID_READING_RE.test(v) &&
+    !(v.startsWith('˙') && /[ˊˇˋ]$/.test(v))
+  );
+}
+
 /** 解析 karoke-fun2young JSON 格式：{ version:1, lines:[{ time, text, tokens:[{ t, start, end }] }] } */
 export function parseKarokeJson(text: string): LyricDocument {
   let parsed: unknown;
@@ -757,6 +778,21 @@ export function parseKarokeJson(text: string): LyricDocument {
       `第 ${MAX_LYRIC_LINES + 1} 行：字幕行數超過上限（最多 ${MAX_LYRIC_LINES} 行）`,
     );
   }
+
+  const rawDisplay =
+    obj.display && typeof obj.display === 'object' && !Array.isArray(obj.display)
+      ? (obj.display as Record<string, unknown>)
+      : null;
+  const display = {
+    zhuyin:
+      rawDisplay && typeof rawDisplay.zhuyin === 'boolean'
+        ? rawDisplay.zhuyin
+        : true,
+    neutralTone:
+      rawDisplay && typeof rawDisplay.neutral_tone === 'boolean'
+        ? rawDisplay.neutral_tone
+        : true,
+  };
 
   const lines: LyricLine[] = [];
   for (let i = 0; i < obj.lines.length; i++) {
@@ -790,20 +826,34 @@ export function parseKarokeJson(text: string): LyricDocument {
           throw new Error(`第 ${lineNo} 行：JSON token 格式錯誤`);
         }
         const tokObj = rawTok as Record<string, unknown>;
+        if (typeof tokObj.t !== 'string') {
+          throw new Error(`第 ${lineNo} 行：JSON token 格式錯誤`);
+        }
+        if (tokObj.kind === 'punct') {
+          continue;
+        }
         if (
-          typeof tokObj.t !== 'string' ||
           typeof tokObj.start !== 'number' ||
           !Number.isFinite(tokObj.start) ||
           typeof tokObj.end !== 'number' ||
           !Number.isFinite(tokObj.end)
         ) {
-          throw new Error(`第 ${lineNo} 行：JSON token 格式錯誤`);
+          continue;
         }
         if (tokObj.t.trim().length > 0) {
+          const reading = validReading(tokObj.reading_user)
+            ? tokObj.reading_user
+            : validReading(tokObj.reading)
+              ? tokObj.reading
+              : undefined;
           tokens.push({
             text: tokObj.t,
             start: Math.max(0, tokObj.start),
             end: Math.max(Math.max(0, tokObj.start), tokObj.end),
+            ...(reading !== undefined ? { reading } : {}),
+            ...(reading !== undefined && reading.startsWith('˙')
+              ? { neutral: true }
+              : {}),
           });
         }
       }
@@ -827,7 +877,7 @@ export function parseKarokeJson(text: string): LyricDocument {
     });
   }
 
-  return { lines };
+  return { lines, display };
 }
 
 /** 依副檔名與編碼自動解析匯入的字幕檔（.lrc / .ass / .txt / .json） */

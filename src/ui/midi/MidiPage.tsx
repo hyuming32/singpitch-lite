@@ -28,11 +28,17 @@ import {
   buildMidiLyricsDocument,
   parseSubtitleFile,
 } from '../../core/lyrics';
+import { isSongPack, parseSongPack } from '../../core/songPack';
 import {
   createLyricsStore,
   type ImportedLyricsEntry,
   type LyricsStore,
 } from '../../state/lyricsStore';
+import {
+  createSongPackStore,
+  songPackDataToEntry,
+  type SongPackStore,
+} from '../../state/songPackStore';
 import {
   createMidiStore,
   DEFAULT_MIDI_MIXER,
@@ -58,6 +64,7 @@ import {
   type PracticeSettings,
 } from '../../state/settings';
 import { displayNoteNameInKey } from '../noteLabel';
+import { isIosDevice } from '../practice/iosInstallHint';
 import { TrackMixModal } from './TrackMixModal';
 
 export interface MidiPracticeSource {
@@ -77,6 +84,7 @@ interface MidiPageProps {
   initialSource?: MidiPracticeSource | null;
   store?: MidiStore;
   lyricsStore?: LyricsStore;
+  songPackStore?: SongPackStore;
 }
 
 const CONFIDENCE_LABEL: Record<KeyConfidence, string> = {
@@ -175,11 +183,16 @@ export function MidiPage({
   initialSource = null,
   store: propStore,
   lyricsStore: propLyricsStore,
+  songPackStore: propSongPackStore,
 }: MidiPageProps) {
   const store = useMemo(() => propStore ?? createMidiStore(), [propStore]);
   const lyricsStore = useMemo(
     () => propLyricsStore ?? createLyricsStore(),
     [propLyricsStore],
+  );
+  const songPackStore = useMemo(
+    () => propSongPackStore ?? createSongPackStore(),
+    [propSongPackStore],
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lyricsInputRef = useRef<HTMLInputElement | null>(null);
@@ -187,6 +200,7 @@ export function MidiPage({
   const [library, setLibrary] = useState<MidiLibraryMeta[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [importError, setImportError] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [importedLyrics, setImportedLyrics] =
     useState<ImportedLyricsEntry | null>(
@@ -364,63 +378,136 @@ export function MidiPage({
     saveMidiSongSettings(activeItem.hash, next);
   }
 
+  async function activateImportedMidi(
+    id: string,
+    hash: string,
+    name: string,
+    bytes: Uint8Array,
+    asset: MidiAsset,
+    overrideLyrics?: ImportedLyricsEntry | null,
+  ) {
+    const entry = {
+      id,
+      hash,
+      name,
+      importedAt: new Date().toISOString(),
+      bytes,
+    };
+    await store.put(entry);
+    const updatedList = await store.list();
+    setLibrary(updatedList);
+
+    const saved = loadAndMigrateSongSettings(hash, asset);
+    const isNewMixSetup = !saved?.trackRoles;
+    const initial = saved ?? defaultSongSettings(asset);
+    const maxBar = Math.max(1, computeMidiBars(asset).length);
+    const initialRoles = resolveTrackRoles(asset, initial);
+    const initialVocal =
+      findVocalTrackIndex(initialRoles, asset) ?? initial.trackIndex;
+    const normalized: MidiSongSettings = {
+      ...initial,
+      trackIndex: initialVocal,
+      startBar: Math.max(1, Math.min(maxBar, initial.startBar)),
+      endBar: Math.max(
+        Math.max(1, Math.min(maxBar, initial.startBar)),
+        Math.min(maxBar, initial.endBar),
+      ),
+      mixer: resolveMidiMixer(initial),
+    };
+
+    setActiveItem({ id, hash, name, asset });
+    setSongSettings(normalized);
+    setConfirmDeleteId(null);
+    setLyricsError(null);
+    const existingLyrics =
+      overrideLyrics !== undefined
+        ? overrideLyrics
+        : await lyricsStore.get(id).catch(() => null);
+    setImportedLyrics(existingLyrics);
+
+    if (isNewMixSetup) {
+      setDraftTrackRoles(initialRoles);
+      setIsInitialImportMix(true);
+      setTrackMixOpen(true);
+    } else {
+      saveMidiSongSettings(hash, normalized);
+      setDraftTrackRoles(null);
+      setIsInitialImportMix(false);
+      setTrackMixOpen(false);
+    }
+  }
+
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
     setImportError(null);
+    setImportNotice(null);
     try {
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
+
+      if (isSongPack(bytes)) {
+        const pack = parseSongPack(bytes);
+        const existingPack = await songPackStore.get(pack.song.id);
+        if (existingPack) {
+          const confirmed = window.confirm(
+            `曲庫中已有「${pack.song.title}」，是否取代？`,
+          );
+          if (!confirmed) {
+            return;
+          }
+        }
+
+        const importedAt = new Date().toISOString();
+        await songPackStore.put(songPackDataToEntry(pack, importedAt));
+
+        if (!pack.midiBytes) {
+          setImportNotice(
+            `已匯入「${pack.song.title}」：這首沒有旋律 MIDI，之後可在卡拉OK 頁播放`,
+          );
+          return;
+        }
+
+        const midiBytes = pack.midiBytes;
+        const asset = parseMidi(midiBytes);
+        const hash = fnv1aHash(midiBytes);
+
+        // 若同 id 取代時 MIDI hash 變動，保留舊個人設定（移調、混音、A–B、字幕偏移）
+        const prevMidi = await store.get(pack.song.id);
+        if (prevMidi && prevMidi.hash !== hash && !loadMidiSongSettings(hash)) {
+          const prevSettings = loadMidiSongSettings(prevMidi.hash);
+          if (prevSettings) {
+            saveMidiSongSettings(hash, prevSettings);
+          }
+        }
+
+        const lyricsEntry: ImportedLyricsEntry = {
+          id: pack.song.id,
+          fileName: 'lyrics.json',
+          importedAt,
+          document: pack.lyrics,
+        };
+        await lyricsStore.put(lyricsEntry);
+
+        const displayName = pack.song.artist
+          ? `${pack.song.title}－${pack.song.artist}`
+          : pack.song.title;
+        await activateImportedMidi(
+          pack.song.id,
+          hash,
+          displayName,
+          midiBytes,
+          asset,
+          lyricsEntry,
+        );
+        return;
+      }
+
       const asset = parseMidi(bytes);
       const hash = fnv1aHash(bytes);
-      const entry = {
-        id: hash,
-        hash,
-        name: file.name,
-        importedAt: new Date().toISOString(),
-        bytes,
-      };
-      await store.put(entry);
-      const updatedList = await store.list();
-      setLibrary(updatedList);
-
-      const saved = loadAndMigrateSongSettings(hash, asset);
-      const isNewMixSetup = !saved?.trackRoles;
-      const initial = saved ?? defaultSongSettings(asset);
-      const maxBar = Math.max(1, computeMidiBars(asset).length);
-      const initialRoles = resolveTrackRoles(asset, initial);
-      const initialVocal =
-        findVocalTrackIndex(initialRoles, asset) ?? initial.trackIndex;
-      const normalized: MidiSongSettings = {
-        ...initial,
-        trackIndex: initialVocal,
-        startBar: Math.max(1, Math.min(maxBar, initial.startBar)),
-        endBar: Math.max(
-          Math.max(1, Math.min(maxBar, initial.startBar)),
-          Math.min(maxBar, initial.endBar),
-        ),
-        mixer: resolveMidiMixer(initial),
-      };
-
-      setActiveItem({ id: hash, hash, name: file.name, asset });
-      setSongSettings(normalized);
-      setConfirmDeleteId(null);
-      setLyricsError(null);
-      const existingLyrics = await lyricsStore.get(hash).catch(() => null);
-      setImportedLyrics(existingLyrics);
-
-      if (isNewMixSetup) {
-        setDraftTrackRoles(initialRoles);
-        setIsInitialImportMix(true);
-        setTrackMixOpen(true);
-      } else {
-        saveMidiSongSettings(hash, normalized);
-        setDraftTrackRoles(null);
-        setIsInitialImportMix(false);
-        setTrackMixOpen(false);
-      }
+      await activateImportedMidi(hash, hash, file.name, bytes, asset);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err));
     }
@@ -579,6 +666,8 @@ export function MidiPage({
     ? Math.round(baseBpm * (songSettings.speedPercent / 100) * 10) / 10
     : baseBpm;
 
+  const isIos = useMemo(() => isIosDevice(), []);
+
   return (
     <div className="midi-page">
       {/* 左欄：匯入與我的 MIDI 清單 */}
@@ -587,9 +676,9 @@ export function MidiPage({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".mid,.midi"
+            accept={isIos ? undefined : '.mid,.midi,.kar,.f2y,.zip'}
             className="midi-file-input"
-            aria-label="匯入 MIDI 檔案"
+            aria-label="匯入 MIDI 或歌曲包檔案"
             onChange={handleFileChange}
           />
           <button
@@ -597,11 +686,16 @@ export function MidiPage({
             className="midi-import-btn"
             onClick={() => fileInputRef.current?.click()}
           >
-            ＋ 匯入 .mid / .midi
+            ＋ 匯入 MIDI / 歌曲包
           </button>
           {!store.persistent && (
             <p className="midi-notice-warn" role="status">
               此瀏覽器無法保存 MIDI
+            </p>
+          )}
+          {importNotice && (
+            <p className="midi-notice-warn" role="status">
+              {importNotice}
             </p>
           )}
           {importError && (

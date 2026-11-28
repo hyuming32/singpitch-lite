@@ -11,6 +11,26 @@ export interface IosInstallHintEnv {
 
 export type HintStorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
+/** 判斷目前是否為 iOS 裝置（含 iPadOS 桌機模式） */
+export function isIosDevice(
+  env?: Pick<IosInstallHintEnv, 'userAgent' | 'platform' | 'maxTouchPoints'>,
+): boolean {
+  if (!env) {
+    if (typeof navigator === 'undefined') {
+      return false;
+    }
+    return isIosDevice({
+      userAgent: navigator.userAgent || '',
+      platform: navigator.platform || '',
+      maxTouchPoints: navigator.maxTouchPoints || 0,
+    });
+  }
+  return (
+    /iPad|iPhone|iPod/.test(env.userAgent) ||
+    (env.platform === 'MacIntel' && (env.maxTouchPoints ?? 0) > 1)
+  );
+}
+
 /** 判斷目前是否為 iOS 瀏覽器分頁模式（非加入主畫面 standalone 模式） */
 export function isIosBrowserMode(env?: IosInstallHintEnv): boolean {
   if (!env) {
@@ -30,10 +50,7 @@ export function isIosBrowserMode(env?: IosInstallHintEnv): boolean {
     });
   }
 
-  const isIos =
-    /iPad|iPhone|iPod/.test(env.userAgent) ||
-    (env.platform === 'MacIntel' && (env.maxTouchPoints ?? 0) > 1);
-  if (!isIos) {
+  if (!isIosDevice(env)) {
     return false;
   }
 

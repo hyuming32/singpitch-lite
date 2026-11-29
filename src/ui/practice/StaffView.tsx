@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { ShadowNoteResult } from '../../core/analysis';
 import type { ChordEvent } from '../../core/exercise';
 import type { Key } from '../../core/key';
+import { splitZhuyinReading } from '../../core/karaokeLyrics';
 import {
   keySignaturePositions,
   sungStaffPosition,
@@ -951,6 +952,69 @@ export function StaffView({
                   </tspan>
                 ))}
               </text>
+            );
+          }
+
+          const parsedZhuyin =
+            lm.reading && !lm.isExtension && !lm.isVerticalStack
+              ? splitZhuyinReading(lm.reading)
+              : null;
+          if (parsedZhuyin) {
+            const zySize = Math.max(4.5, markFontSize * 0.34);
+            const showNeutral = midiData.lyricMarks?.showNeutral ?? true;
+            const hanziX = lm.x - zySize * 0.65;
+            const zyX = hanziX + markFontSize * 0.56 + zySize * 0.45;
+            const totalH = parsedZhuyin.symbols.length * zySize * 1.04;
+            const zyCenterY = lyricY - markFontSize * 0.36;
+            const zyTop = zyCenterY - totalH / 2 + zySize * 0.4;
+            const lastSymY =
+              zyTop + (parsedZhuyin.symbols.length - 1) * zySize * 1.04;
+
+            return (
+              <g
+                key={`lyric-${lm.glyphIndex}-${idx}`}
+                className={`staff-lyric has-zhuyin ${isCurrentWord ? 'is-current' : isPastWord ? 'is-past' : ''}`}
+              >
+                <text
+                  x={hanziX}
+                  y={lyricY}
+                  textAnchor="middle"
+                  fontSize={markFontSize}
+                  fontWeight={isCurrentWord ? '700' : '600'}
+                  fill={fill}
+                >
+                  {lm.text}
+                </text>
+                <text
+                  className="staff-lyric-zhuyin"
+                  x={zyX}
+                  y={zyTop}
+                  textAnchor="middle"
+                  fontSize={zySize}
+                  fontWeight={isCurrentWord ? '700' : '600'}
+                  fill={fill}
+                >
+                  {parsedZhuyin.neutral && showNeutral && (
+                    <tspan x={zyX} y={zyTop - zySize * 0.9}>
+                      ˙
+                    </tspan>
+                  )}
+                  {parsedZhuyin.symbols.map((sym, si) => (
+                    <tspan key={`zy-${si}`} x={zyX} y={zyTop + si * zySize * 1.04}>
+                      {sym}
+                    </tspan>
+                  ))}
+                  {parsedZhuyin.tone && (
+                    <tspan
+                      x={zyX + zySize * 0.72}
+                      y={lastSymY - zySize * 0.34}
+                      fontSize={zySize * 0.78}
+                    >
+                      {parsedZhuyin.tone}
+                    </tspan>
+                  )}
+                </text>
+              </g>
             );
           }
 

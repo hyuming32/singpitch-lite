@@ -1,6 +1,7 @@
 import type { MidiAsset, MidiLyricEvent, MidiNote, MidiTimeSignatureEvent } from './midi';
 import type { MidiScoreBar } from './midiScore';
 import { extractMelodyNotes } from './midiExercise';
+import { splitZhuyinReading } from './karaokeLyrics';
 import type { NoteGlyph } from '../ui/practice/layout';
 
 export const MAX_LYRIC_LINES = 5000;
@@ -45,6 +46,8 @@ export interface KaraokeSegment {
   start: number;
   end: number;
   isTimed: boolean;
+  reading?: string;
+  neutral?: boolean;
 }
 
 export interface StaffLyricMark {
@@ -56,12 +59,17 @@ export interface StaffLyricMark {
   fontSize?: number;
   /** 多字元注音等直排疊成一格顯示 */
   isVerticalStack?: boolean;
+  /** 注音讀音（來自 token.reading） */
+  reading?: string;
+  /** 是否為輕聲 */
+  neutral?: boolean;
 }
 
 export interface StaffLyricLayout {
   marks: StaffLyricMark[];
   fontSize: number;
   beatOnlyFallback: boolean;
+  showNeutral?: boolean;
 }
 
 const BOPOMOFO_RE = /[\u3100-\u312F\u31A0-\u31BF]+/u;
@@ -1315,6 +1323,8 @@ export function convertLyricsToPassTime(
           text: tok.text,
           start: Math.max(0, start),
           end: Math.min(passDur, Math.max(0, end)),
+          ...(tok.reading ? { reading: tok.reading } : {}),
+          ...(tok.neutral !== undefined ? { neutral: tok.neutral } : {}),
         });
       }
     }
@@ -1335,6 +1345,7 @@ export function convertLyricsToPassTime(
     ...(doc.title ? { title: doc.title } : {}),
     ...(doc.artist ? { artist: doc.artist } : {}),
     ...(doc.encoding ? { encoding: doc.encoding } : {}),
+    ...(doc.display ? { display: { ...doc.display } } : {}),
   };
 }
 
@@ -1410,6 +1421,8 @@ export function buildKaraokeSegments(line: LyricLine): KaraokeSegment[] {
         start: t.start,
         end: t.end,
         isTimed: true,
+        ...(t.reading ? { reading: t.reading } : {}),
+        ...(t.neutral !== undefined ? { neutral: t.neutral } : {}),
       }));
     }
     if (foundIdx > cursor) {
@@ -1425,6 +1438,8 @@ export function buildKaraokeSegments(line: LyricLine): KaraokeSegment[] {
       start: tok.start,
       end: tok.end,
       isTimed: true,
+      ...(tok.reading ? { reading: tok.reading } : {}),
+      ...(tok.neutral !== undefined ? { neutral: tok.neutral } : {}),
     });
     cursor = foundIdx + tok.text.length;
     lastEnd = tok.end;
@@ -1484,6 +1499,8 @@ export function alignLyricsToStaffLine(opts: {
   passLyrics: readonly LyricLine[];
   lyricsScale?: number;
   isTablet?: boolean;
+  showZhuyin?: boolean;
+  showNeutral?: boolean;
 }): StaffLyricLayout {
   const {
     glyphs,
@@ -1492,6 +1509,8 @@ export function alignLyricsToStaffLine(opts: {
     passLyrics,
     lyricsScale = 100,
     isTablet = false,
+    showZhuyin = false,
+    showNeutral = true,
   } = opts;
 
   const scaleFactor = Math.max(0.7, Math.min(1.6, lyricsScale / 100));
@@ -1580,12 +1599,20 @@ export function alignLyricsToStaffLine(opts: {
     const matched = matchedTokenByNote.get(ni);
     if (matched) {
       const vertical = isVerticalBopomofoMark(matched.text);
+      const hasZhuyin =
+        showZhuyin && !vertical && Boolean(matched.reading && splitZhuyinReading(matched.reading));
       rawMarks.push({
         glyphIndex: entry.glyphIndex,
         x: entry.glyph.x,
         text: matched.text,
         isExtension: false,
         ...(vertical ? { isVerticalStack: true } : {}),
+        ...(hasZhuyin
+          ? {
+              reading: matched.reading,
+              ...(matched.neutral !== undefined ? { neutral: matched.neutral } : {}),
+            }
+          : {}),
       });
       activeToken = matched;
       lastMatchedNoteEntryIdx = ni;
@@ -1620,7 +1647,8 @@ export function alignLyricsToStaffLine(opts: {
   }
 
   const markWidth = (m: StaffLyricMark, size: number) =>
-    estimateLyricWidthPx(m.text, size, Boolean(m.isVerticalStack));
+    estimateLyricWidthPx(m.text, size, Boolean(m.isVerticalStack)) +
+    (m.reading && !m.isVerticalStack ? size * 0.48 : 0);
 
   const computeRequiredScale = (
     items: readonly StaffLyricMark[],
@@ -1757,5 +1785,6 @@ export function alignLyricsToStaffLine(opts: {
     marks: finalMarks,
     fontSize: minUsedFontSize,
     beatOnlyFallback: anyFallback,
+    showNeutral,
   };
 }

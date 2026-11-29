@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { splitZhuyinReading } from '../../core/karaokeLyrics';
 import {
   buildKaraokeSegments,
   selectKaraokeDisplayLines,
@@ -13,6 +14,8 @@ interface LyricsStripProps {
   twoLines: boolean;
   isTablet: boolean;
   height: number;
+  showZhuyin?: boolean;
+  showNeutral?: boolean;
 }
 
 /** 卡拉 OK 歌詞帶：顯示目前這行（逐字由左到右變色）與下一行預告 */
@@ -24,6 +27,8 @@ export function LyricsStrip({
   twoLines,
   isTablet,
   height,
+  showZhuyin = false,
+  showNeutral = true,
 }: LyricsStripProps) {
   if (lines.length === 0 || height <= 0) {
     return null;
@@ -72,9 +77,30 @@ export function LyricsStrip({
             } as CSSProperties;
           }
 
+          const parsedZhuyin =
+            showZhuyin && seg.reading ? splitZhuyinReading(seg.reading) : null;
+          if (parsedZhuyin) {
+            cls += ' has-zhuyin';
+          }
+
           return (
             <span key={`seg-${idx}`} className={cls} style={inlineStyle}>
-              {seg.text}
+              <span className="lyrics-seg-char">{seg.text}</span>
+              {parsedZhuyin && (
+                <span className="lyrics-zhuyin" aria-label={seg.reading}>
+                  {parsedZhuyin.neutral && showNeutral && (
+                    <span className="lyrics-zhuyin-neutral">˙</span>
+                  )}
+                  {parsedZhuyin.symbols.map((sym, si) => (
+                    <span key={`zy-${si}`} className="lyrics-zhuyin-row">
+                      <span>{sym}</span>
+                      {si === parsedZhuyin.symbols.length - 1 && parsedZhuyin.tone && (
+                        <span className="lyrics-zhuyin-tone">{parsedZhuyin.tone}</span>
+                      )}
+                    </span>
+                  ))}
+                </span>
+              )}
             </span>
           );
         })}

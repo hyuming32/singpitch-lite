@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildExercise } from '../../core/exercise';
+import { parseMidi, type MidiAsset } from '../../core/midi';
+import { buildMidiExercise, computeMidiBars } from '../../core/midiExercise';
 import { BUILTIN_PATTERNS } from '../../core/patterns';
+import { parseSongPack } from '../../core/songPack';
 import { compileExercise } from '../dsp/schedule';
 
 describe('compileExercise', () => {
@@ -342,6 +345,149 @@ describe('compileExercise', () => {
       if ('bus' in ev) {
         expect(ev.bus).toBe('melody');
       }
+    }
+  });
+
+  it('MIDI 弱起與變速曲目（測試弱起 120 第一拍1.3.f2y）：節拍器事件與旋律音符起點對齊（±1 ms）且重拍在每小節第 1 拍', async () => {
+    const fs = (await import(/* @vite-ignore */ ('node:' + 'fs'))) as {
+      readFileSync: (path: URL) => Uint8Array;
+    };
+    const data = fs.readFileSync(
+      new URL('../../../docs/ref/測試弱起 120 第一拍1.3.f2y', import.meta.url),
+    );
+    const pack = parseSongPack(new Uint8Array(data));
+    expect(pack.midiBytes).toBeDefined();
+    const asset = parseMidi(pack.midiBytes!);
+    const bars = computeMidiBars(asset);
+    expect(bars.length).toBeGreaterThanOrEqual(2);
+
+    const cases = [
+      { speedPercent: 100, countIn: false },
+      { speedPercent: 100, countIn: true },
+      { speedPercent: 50, countIn: false },
+      { speedPercent: 50, countIn: true },
+    ] as const;
+
+    for (const { speedPercent, countIn } of cases) {
+      const speedFactor = speedPercent / 100;
+      const built = buildMidiExercise(asset, {
+        trackIndex: asset.tracks[0]!.index,
+        startBar: 1,
+        endBar: bars.length,
+        speedPercent,
+        repeats: 2,
+        mode: 'follow',
+        countIn,
+      });
+
+      const compiled = compileExercise(built.exercise, rate, {
+        pianoDuringSing: true,
+        beatClicks: true,
+        countInOnClickBus: true,
+        click: countIn,
+        bpm: built.effectiveBpm,
+      });
+
+      const metroClicks = compiled.events.filter(
+        (e): e is Extract<typeof e, { type: 'click' }> =>
+          e.type === 'click' && e.bus === 'metro',
+      );
+      const melodyOns = compiled.events.filter(
+        (e): e is Extract<typeof e, { type: 'noteOn' }> =>
+          e.type === 'noteOn' && (e.bus === 'melody' || e.bus === 'melodySing'),
+      );
+
+      // 每個 melody noteOn 起點都必須有對應的節拍器事件（±1 ms）
+      expect(metroClicks.length).toBeGreaterThanOrEqual(melodyOns.length);
+      for (const noteOn of melodyOns) {
+        const noteSec = noteOn.frame / rate;
+        const matched = metroClicks.some(
+          (mc) => Math.abs(mc.frame / rate - noteSec) <= 0.001,
+        );
+        expect(matched).toBe(true);
+      }
+
+      // 第一遍重拍位於 0（弱起第 1 拍）、1.3、3.3、5.3…（÷ speedFactor，加上預備拍偏移）
+      const countInOffset = countIn ? built.exercise.keys[0]!.start : 0;
+      const accentSecs = metroClicks
+        .filter((c) => c.accent)
+        .map((c) => c.frame / rate);
+      for (const expectedOrig of [1.3, 3.3, 5.3]) {
+        const expected = countInOffset + expectedOrig / speedFactor;
+        const matched = accentSecs.some((t) => Math.abs(t - expected) <= 0.002);
+        expect(matched).toBe(true);
+      }
+    }
+  });
+
+  it('MIDI 中途變速（120 → 90 BPM）：節拍器拍點隨變速對齊且重拍在每小節第 1 拍', () => {
+    // 第 1 小節 4/4 120 BPM（0..2s，每拍 0.5s），第 2 小節 4/4 90 BPM（2..4.6667s，每拍 2/3s）
+    const beat90 = 60 / 90;
+    const asset: MidiAsset = {
+      duration: 2 + 4 * beat90,
+      ticksPerBeat: 480,
+      timeSignatures: [{ time: 0, tick: 0, numerator: 4, denominator: 4 }],
+      beats: [
+        [0, 0, 120],
+        [0.5, 1, 120],
+        [1.0, 2, 120],
+        [1.5, 3, 120],
+        [2.0, 0, 90],
+        [2.0 + beat90, 1, 90],
+        [2.0 + 2 * beat90, 2, 90],
+        [2.0 + 3 * beat90, 3, 90],
+      ],
+      tracks: [
+        {
+          index: 0,
+          name: 'Melody',
+          channel: 0,
+          program: 0,
+          notes: [
+            { start: 0, end: 0.45, midi: 60, velocity: 100, track: 0 },
+            { start: 0.5, end: 0.95, midi: 62, velocity: 100, track: 0 },
+            { start: 1.0, end: 1.45, midi: 64, velocity: 100, track: 0 },
+            { start: 1.5, end: 1.95, midi: 65, velocity: 100, track: 0 },
+            { start: 2.0, end: 2.6, midi: 67, velocity: 100, track: 0 },
+            { start: 2.0 + beat90, end: 2.6 + beat90, midi: 65, velocity: 100, track: 0 },
+            { start: 2.0 + 2 * beat90, end: 2.6 + 2 * beat90, midi: 64, velocity: 100, track: 0 },
+            { start: 2.0 + 3 * beat90, end: 2.6 + 3 * beat90, midi: 62, velocity: 100, track: 0 },
+          ],
+        },
+      ],
+    };
+
+    const built = buildMidiExercise(asset, {
+      trackIndex: 0,
+      startBar: 1,
+      endBar: 2,
+      speedPercent: 100,
+      repeats: 1,
+      mode: 'follow',
+      countIn: false,
+    });
+
+    const compiled = compileExercise(built.exercise, rate, {
+      pianoDuringSing: true,
+      beatClicks: true,
+      countInOnClickBus: true,
+      click: false,
+      bpm: built.effectiveBpm,
+    });
+
+    const metroClicks = compiled.events.filter(
+      (e): e is Extract<typeof e, { type: 'click' }> =>
+        e.type === 'click' && e.bus === 'metro',
+    );
+    const melodyOns = compiled.events.filter(
+      (e): e is Extract<typeof e, { type: 'noteOn' }> =>
+        e.type === 'noteOn' && (e.bus === 'melody' || e.bus === 'melodySing'),
+    );
+
+    expect(metroClicks).toHaveLength(8);
+    for (let i = 0; i < 8; i++) {
+      expect(Math.abs(metroClicks[i]!.frame / rate - melodyOns[i]!.frame / rate)).toBeLessThanOrEqual(0.001);
+      expect(metroClicks[i]!.accent).toBe(i === 0 || i === 4);
     }
   });
 });

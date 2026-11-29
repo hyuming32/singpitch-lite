@@ -359,4 +359,147 @@ describe('歌詞與進度拉桿 UI 元件渲染', () => {
     expect(noLyricsHtml).not.toContain('staff-lyric');
     expect(noLyricsHtml).toContain('midi-seek-bar');
   });
+
+  it('MIDI 練唱有注音且 display.zhuyin=true 時 LyricsStrip 與譜下歌詞皆畫出注音，false 時不出現', () => {
+    const zhuyinLines = [
+      {
+        time: 0,
+        text: '夢了',
+        tokens: [
+          { text: '夢', start: 0, end: 0.5, reading: 'ㄇㄥˋ', neutral: false },
+          { text: '了', start: 0.5, end: 1.0, reading: '˙ㄌㄜ', neutral: true },
+        ],
+      },
+    ];
+
+    const stripOn = renderToStaticMarkup(
+      createElement(LyricsStrip, {
+        lines: zhuyinLines,
+        passSec: 0,
+        leadSec: 0,
+        lyricsScale: 100,
+        twoLines: false,
+        isTablet: false,
+        height: 30,
+        showZhuyin: true,
+        showNeutral: true,
+      }),
+    );
+    expect(stripOn).toContain('lyrics-zhuyin');
+    expect(stripOn).toContain('ㄇ');
+    expect(stripOn).toContain('ㄥ');
+    expect(stripOn).toContain('ˋ');
+    expect(stripOn).toContain('˙');
+
+    const stripOff = renderToStaticMarkup(
+      createElement(LyricsStrip, {
+        lines: zhuyinLines,
+        passSec: 0,
+        leadSec: 0,
+        lyricsScale: 100,
+        twoLines: false,
+        isTablet: false,
+        height: 30,
+        showZhuyin: false,
+        showNeutral: false,
+      }),
+    );
+    expect(stripOff).not.toContain('lyrics-zhuyin');
+
+    const asset: MidiAsset = {
+      duration: 2,
+      ticksPerBeat: 480,
+      timeSignatures: [{ time: 0, tick: 0, numerator: 4, denominator: 4 }],
+      beats: [
+        [0, 0, 120],
+        [0.5, 1, 120],
+        [1.0, 2, 120],
+        [1.5, 3, 120],
+      ],
+      tracks: [
+        {
+          index: 0,
+          name: 'Vocal',
+          channel: 0,
+          program: 0,
+          notes: [
+            { start: 0, end: 0.45, midi: 60, velocity: 100, track: 0 },
+            { start: 0.5, end: 0.95, midi: 62, velocity: 100, track: 0 },
+          ],
+        },
+      ],
+    };
+
+    const pageZhuyinOn = renderToStaticMarkup(
+      <AudioProvider>
+        <PracticePage
+          settings={DEFAULT_SETTINGS}
+          onUpdateSettings={vi.fn()}
+          midiSource={{
+            id: 'zy1',
+            hash: 'zy1',
+            name: 'ZHUYIN.MID',
+            asset,
+            songSettings: {
+              trackIndex: 0,
+              startBar: 1,
+              endBar: 1,
+              transposeSemitones: 0,
+              speedPercent: 100,
+              manualKey: null,
+              mixer: DEFAULT_MIDI_MIXER,
+            },
+            importedLyrics: {
+              id: 'zy-1',
+              importedAt: '2026-01-01T00:00:00Z',
+              fileName: 'zy.json',
+              document: {
+                lines: zhuyinLines,
+                display: { zhuyin: true, neutralTone: true },
+              },
+            },
+          }}
+          onBack={vi.fn()}
+        />
+      </AudioProvider>,
+    );
+    expect(pageZhuyinOn).toContain('lyrics-zhuyin');
+    expect(pageZhuyinOn).toContain('staff-lyric-zhuyin');
+
+    const pageZhuyinOff = renderToStaticMarkup(
+      <AudioProvider>
+        <PracticePage
+          settings={DEFAULT_SETTINGS}
+          onUpdateSettings={vi.fn()}
+          midiSource={{
+            id: 'zy2',
+            hash: 'zy2',
+            name: 'ZHUYIN.MID',
+            asset,
+            songSettings: {
+              trackIndex: 0,
+              startBar: 1,
+              endBar: 1,
+              transposeSemitones: 0,
+              speedPercent: 100,
+              manualKey: null,
+              mixer: DEFAULT_MIDI_MIXER,
+            },
+            importedLyrics: {
+              id: 'zy-2',
+              importedAt: '2026-01-01T00:00:00Z',
+              fileName: 'zy.json',
+              document: {
+                lines: zhuyinLines,
+                display: { zhuyin: false, neutralTone: false },
+              },
+            },
+          }}
+          onBack={vi.fn()}
+        />
+      </AudioProvider>,
+    );
+    expect(pageZhuyinOff).not.toContain('lyrics-zhuyin');
+    expect(pageZhuyinOff).not.toContain('staff-lyric-zhuyin');
+  });
 });

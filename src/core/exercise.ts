@@ -93,6 +93,8 @@ export interface Exercise {
   notes: NoteEvent[];
   chords: ChordEvent[];
   clicks: ClickEvent[];
+  /** 明確指定的全程節拍器拍點（含弱起／變速 MIDI 曲目；未提供時由 schedule 依單一 BPM 推算） */
+  metroClicks?: ClickEvent[];
   /** 總時長（秒） */
   total: number;
   /** 明確指定的各遍時間視窗（供區間開頭含休止的 MIDI 練唱使用；未提供時由音符自動推算） */

@@ -533,8 +533,13 @@ export function buildMidiExercise(
 
   const passDur = sliced.regionDur / speedFactor;
   const notes: NoteEvent[] = [];
+  const metroClicks: ClickEvent[] = [];
   const keyStart = tCursor;
   const notesStart = tCursor;
+
+  const sBar = bars.length > 0 ? Math.max(1, Math.min(bars.length, Math.round(opts.startBar))) : 1;
+  const eBar = bars.length > 0 ? Math.max(sBar, Math.min(bars.length, Math.round(opts.endBar))) : 0;
+  const regionBars = bars.length > 0 ? bars.slice(sBar - 1, eBar) : [];
 
   const shiftedNotes = sliced.notes.map((n) => ({
     ...n,
@@ -544,6 +549,16 @@ export function buildMidiExercise(
   const passWindows: ExercisePassWindow[] = [];
   const emitPass = (pass: number, phase: 'listen' | 'sing') => {
     const passStart = tCursor;
+    for (const bar of regionBars) {
+      const beatTimes = bar.beatTimes ?? [];
+      for (let bi = 0; bi < beatTimes.length; bi++) {
+        const beatTime = beatTimes[bi]!;
+        metroClicks.push({
+          t: passStart + (beatTime - sliced.regionStart) / speedFactor,
+          accent: bi === 0,
+        });
+      }
+    }
     for (const n of shiftedNotes) {
       const dur = Math.max(MIN_NOTE_DUR, (n.end - n.start) / speedFactor);
       notes.push({
@@ -599,6 +614,7 @@ export function buildMidiExercise(
       notes,
       chords: [],
       clicks,
+      metroClicks,
       total: tCursor,
       passWindows,
     },

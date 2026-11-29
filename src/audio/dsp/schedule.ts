@@ -266,7 +266,44 @@ export function compileExercise(
   }
 
   // 節拍器（beatClicks 啟用時涵蓋預備拍至練習結束，統一走 'metro' 避免重複）
-  if (beatClicks) {
+  if (beatClicks && ex.metroClicks !== undefined) {
+    for (const c of ex.clicks) {
+      if (countInOnClickBus) {
+        if (click) {
+          events.push({
+            frame: Math.round(c.t * rate),
+            type: 'click',
+            accent: c.accent,
+            bus: 'click',
+          });
+        }
+      } else {
+        events.push({
+          frame: Math.round(c.t * rate),
+          type: 'click',
+          accent: c.accent,
+          bus: 'metro',
+        });
+      }
+    }
+    let lastFrame = -1;
+    for (const mc of ex.metroClicks) {
+      if (mc.t >= ex.total - 1e-6) {
+        break;
+      }
+      const frame = Math.round(mc.t * rate);
+      if (frame === lastFrame) {
+        continue;
+      }
+      lastFrame = frame;
+      events.push({
+        frame,
+        type: 'click',
+        accent: mc.accent,
+        bus: 'metro',
+      });
+    }
+  } else if (beatClicks) {
     const firstBeat = ex.clicks[0]?.t ?? 0;
     const beatSec =
       bpm !== undefined && bpm > 0

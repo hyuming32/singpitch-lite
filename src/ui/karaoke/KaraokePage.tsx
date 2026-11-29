@@ -26,6 +26,7 @@ import {
 } from '../../state/songPackStore';
 import { useOptionalAudioEngine } from '../AudioContext';
 import { KaraokeLyricsCanvas } from './KaraokeLyricsCanvas';
+import { resolveFileInputAccept } from '../fileAccept';
 
 export interface KaraokePageProps {
   songPackStore?: SongPackStore;
@@ -771,6 +772,7 @@ export function KaraokePage({
           <input
             ref={fileInputRef}
             type="file"
+            accept={resolveFileInputAccept('karaoke')}
             className="midi-file-input"
             aria-label="匯入歌曲包檔案"
             onChange={handleImportFile}

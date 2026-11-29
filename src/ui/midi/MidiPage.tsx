@@ -64,7 +64,7 @@ import {
   type PracticeSettings,
 } from '../../state/settings';
 import { displayNoteNameInKey } from '../noteLabel';
-import { isIosDevice } from '../practice/iosInstallHint';
+import { resolveFileInputAccept } from '../fileAccept';
 import { TrackMixModal } from './TrackMixModal';
 
 export interface MidiPracticeSource {
@@ -646,7 +646,7 @@ export function MidiPage({
     ? Math.round(baseBpm * (songSettings.speedPercent / 100) * 10) / 10
     : baseBpm;
 
-  const isIos = useMemo(() => isIosDevice(), []);
+  const fileAccept = useMemo(() => resolveFileInputAccept('midi'), []);
 
   return (
     <div className="midi-page">
@@ -656,7 +656,7 @@ export function MidiPage({
           <input
             ref={fileInputRef}
             type="file"
-            accept={isIos ? undefined : '.mid,.midi,.kar,.f2y,.zip'}
+            accept={fileAccept}
             className="midi-file-input"
             aria-label="匯入 MIDI 或歌曲包檔案"
             onChange={handleFileChange}

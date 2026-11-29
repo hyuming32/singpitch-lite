@@ -206,6 +206,34 @@ interface RawSungSample {
   voiced: boolean;
 }
 
+export interface PendingSeekState {
+  sec: number;
+  resumePlay: boolean;
+}
+
+/** 建立 MIDI 變更設定（移調／鋼琴開關）時要保留的播放進度 */
+export function createMidiPreserveSeek(
+  currentSec: number,
+  isPlaying: boolean,
+): PendingSeekState | null {
+  if (!isPlaying && currentSec <= 0) return null;
+  return { sec: currentSec, resumePlay: isPlaying };
+}
+
+/** 重新 load 音訊時間表後套用待恢復的播放秒數與播放狀態 */
+export function applyPendingSeekToEngine(
+  pending: PendingSeekState,
+  exerciseTotal: number,
+  engine: { seek: (sec: number) => void; play: () => void },
+): number {
+  const clampedSec = Math.max(0, Math.min(exerciseTotal, pending.sec));
+  engine.seek(clampedSec);
+  if (pending.resumePlay) {
+    engine.play();
+  }
+  return clampedSec;
+}
+
 /** 正式練唱畫面：上方簡譜帶與五線譜，下方對音鋼琴與播放列 */
 export function PracticePage({
   settings,
@@ -346,9 +374,7 @@ export function PracticePage({
   const baseTonicRef = useRef(settings.startTonic);
   const menuBpmRef = useRef(settings.bpm);
   const boundaryTimerRef = useRef<number | null>(null);
-  const pendingSeekRef = useRef<{ sec: number; resumePlay: boolean } | null>(
-    null,
-  );
+  const pendingSeekRef = useRef<PendingSeekState | null>(null);
   const pendingSeekKeyRef = useRef<{
     keyIndex: number;
     resumePlay: boolean;
@@ -1160,10 +1186,7 @@ export function PracticePage({
         playing: pending.resumePlay,
       };
       setSec(clampedSec);
-      engine.seek(clampedSec);
-      if (pending.resumePlay) {
-        engine.play();
-      }
+      applyPendingSeekToEngine(pending, exercise.total, engine);
     }
   }, [
     engine,
@@ -1703,6 +1726,22 @@ export function PracticePage({
     [onInputActiveChange],
   );
 
+  function preserveMidiPlaybackPosition() {
+    const nextPending = createMidiPreserveSeek(
+      getExtrapolatedSec(),
+      playingRef.current,
+    );
+    if (!nextPending) return;
+    pendingSeekRef.current = nextPending;
+    lastLoopCheckSecRef.current = nextPending.sec;
+    lastPosRef.current = {
+      sec: nextPending.sec,
+      time: performance.now(),
+      playing: nextPending.resumePlay,
+    };
+    setSec(nextPending.sec);
+  }
+
   function handleTransposeStep(delta: -1 | 1) {
     if (isMidiMode && midiSource && onUpdateMidiSongSettings) {
       const nextT = midiSource.songSettings.transposeSemitones + delta;
@@ -1710,6 +1749,7 @@ export function PracticePage({
         showBoundaryHint();
         return;
       }
+      preserveMidiPlaybackPosition();
       onUpdateMidiSongSettings(midiSource.hash, {
         ...midiSource.songSettings,
         transposeSemitones: nextT,
@@ -2436,6 +2476,8 @@ export function PracticePage({
           passLyrics: passLyrics.lines,
           lyricsScale: settings.lyricsScale,
           isTablet,
+          showZhuyin: Boolean(passLyrics.display?.zhuyin),
+          showNeutral: passLyrics.display?.neutralTone ?? true,
         });
       }
       leftPad = midiData.leftPad;
@@ -3364,6 +3406,8 @@ export function PracticePage({
               twoLines={lyricsTwoLines}
               isTablet={isTablet}
               height={lyricsBandHeight}
+              showZhuyin={Boolean(passLyrics.display?.zhuyin)}
+              showNeutral={passLyrics.display?.neutralTone ?? true}
             />
           )}
 
@@ -3599,9 +3643,12 @@ export function PracticePage({
         onBpmReset={handleBpmReset}
         onBpmEditingChange={handleBpmEditingChange}
         onTransposeStep={handleTransposeStep}
-        onTogglePiano={() =>
-          onUpdateSettings({ pianoDuringSing: !settings.pianoDuringSing })
-        }
+        onTogglePiano={() => {
+          if (isMidiMode) {
+            preserveMidiPlaybackPosition();
+          }
+          onUpdateSettings({ pianoDuringSing: !settings.pianoDuringSing });
+        }}
       />
 
       {/* 5. ⚙ 設定面板（iPhone 全螢幕 / iPad 右側面板） */}

@@ -56,9 +56,16 @@ export interface BuildMidiMixLayersOptions {
   mixer?: Pick<MidiMixerSettings, 'accompEnabled' | 'rhythmEnabled'>;
 }
 
+export interface BackingSegment {
+  start: number;
+  dur: number;
+  songStart: number;
+}
+
 export interface MidiMixLayers {
   accompNotes: AccompNoteEvent[];
   rhythmHits: RhythmHitEvent[];
+  backingSegments: BackingSegment[];
   hasAccompTracks: boolean;
   hasRhythmTracks: boolean;
 }
@@ -543,6 +550,7 @@ export function buildMidiMixLayers(
     return {
       accompNotes: [],
       rhythmHits: [],
+      backingSegments: [],
       hasAccompTracks: false,
       hasRhythmTracks: false,
     };
@@ -627,9 +635,19 @@ export function buildMidiMixLayers(
     rhythmHits.sort((a, b) => a.start - b.start || a.midi - b.midi);
   }
 
+  const backingSegments: BackingSegment[] = [];
+  for (let p = 0; p < totalPasses; p++) {
+    backingSegments.push({
+      start: countInOffset + p * passDur,
+      dur: passDur,
+      songStart: firstBar.start,
+    });
+  }
+
   return {
     accompNotes,
     rhythmHits,
+    backingSegments,
     hasAccompTracks: accompTracks.length > 0,
     hasRhythmTracks: rhythmTracks.length > 0,
   };

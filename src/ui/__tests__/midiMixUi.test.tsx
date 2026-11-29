@@ -72,23 +72,40 @@ describe('TrackMixModal、MidiMixerPopover 與 PracticePage 混音 UI', () => {
     expect(html).toContain('完成');
   });
 
-  it('MidiMixerPopover 顯示主唱示範 80%、伴奏 60%、節奏組 50%', () => {
-    const html = renderToStaticMarkup(
+  it('MidiMixerPopover 顯示主唱示範 80%、伴奏 60%、節奏組 50%，並依 hasBackingTrack 顯示或隱藏伴奏音檔', () => {
+    const withoutBackingHtml = renderToStaticMarkup(
       <MidiMixerPopover
         open={true}
         mixer={DEFAULT_MIDI_MIXER}
         hasAccompTracks={true}
         hasRhythmTracks={true}
+        hasBackingTrack={false}
         onChange={vi.fn()}
         onClose={vi.fn()}
       />,
     );
-    expect(html).toContain('主唱示範');
-    expect(html).toContain('80%');
-    expect(html).toContain('伴奏');
-    expect(html).toContain('60%');
-    expect(html).toContain('節奏組');
-    expect(html).toContain('50%');
+    expect(withoutBackingHtml).toContain('主唱示範');
+    expect(withoutBackingHtml).toContain('80%');
+    expect(withoutBackingHtml).toContain('伴奏');
+    expect(withoutBackingHtml).toContain('60%');
+    expect(withoutBackingHtml).toContain('節奏組');
+    expect(withoutBackingHtml).toContain('50%');
+    expect(withoutBackingHtml).not.toContain('伴奏音檔');
+
+    const withBackingHtml = renderToStaticMarkup(
+      <MidiMixerPopover
+        open={true}
+        mixer={DEFAULT_MIDI_MIXER}
+        hasAccompTracks={true}
+        hasRhythmTracks={true}
+        hasBackingTrack={true}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(withBackingHtml).toContain('伴奏音檔');
+    expect(withBackingHtml).toContain('伴奏音檔開關');
+    expect(withBackingHtml).toContain('伴奏音檔音量');
   });
 
   it('PracticePage 僅在 MIDI 模式播放列顯示「混音」鈕，音階模式不顯示', () => {

@@ -1,6 +1,7 @@
+import type { BackingSegmentFrames } from '../dsp/backing';
 import {
   createMixerState,
-  renderBlock,
+  renderStereoBlock,
   stopExerciseVoices,
   type GainBus,
   type MixerState,
@@ -29,11 +30,20 @@ export type WorkletInMessage =
   | { type: 'keyOn'; midi: number; hz: number }
   | { type: 'keyOff'; midi: number }
   | { type: 'gain'; bus: GainBus; value: number }
-  | { type: 'muteKeys'; value: boolean };
+  | { type: 'muteKeys'; value: boolean }
+  | { type: 'backingLoad'; pcm: ArrayBuffer; frames: number }
+  | { type: 'backingClear' }
+  | {
+      type: 'backingMap';
+      segments: BackingSegmentFrames[];
+      rate: number;
+      pitch: number;
+    };
 
 class SingPitchEngineProcessor extends AudioWorkletProcessor {
   private readonly state: MixerState;
-  private monoBuf: Float32Array;
+  private outBufL: Float32Array;
+  private outBufR: Float32Array;
   private readonly reportIntervalFrames: number;
   private framesSinceReport = 0;
   private generation = 0;
@@ -41,7 +51,8 @@ class SingPitchEngineProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.state = createMixerState(sampleRate, 128);
-    this.monoBuf = new Float32Array(128);
+    this.outBufL = new Float32Array(128);
+    this.outBufR = new Float32Array(128);
     this.reportIntervalFrames = Math.max(1, Math.round(sampleRate * 0.025));
 
     this.port.onmessage = (ev: MessageEvent<WorkletInMessage>) => {
@@ -86,6 +97,7 @@ class SingPitchEngineProcessor extends AudioWorkletProcessor {
           this.state.cursor = 0;
         }
         this.state.playing = true;
+        this.state.backingPlayer.reset();
         this.port.postMessage({
           type: 'pos',
           frame: this.state.frame,
@@ -148,6 +160,15 @@ class SingPitchEngineProcessor extends AudioWorkletProcessor {
       case 'muteKeys':
         this.state.muteKeys = msg.value;
         break;
+      case 'backingLoad':
+        this.state.backingPlayer.load(new Int16Array(msg.pcm), msg.frames);
+        break;
+      case 'backingClear':
+        this.state.backingPlayer.clear();
+        break;
+      case 'backingMap':
+        this.state.backingPlayer.setMap(msg.segments, msg.rate, msg.pitch);
+        break;
     }
   }
 
@@ -157,15 +178,21 @@ class SingPitchEngineProcessor extends AudioWorkletProcessor {
       return true;
     }
     const frames = outChannels[0]!.length;
-    if (frames > this.monoBuf.length) {
-      this.monoBuf = new Float32Array(frames);
+    if (frames > this.outBufL.length) {
+      this.outBufL = new Float32Array(frames);
+      this.outBufR = new Float32Array(frames);
     }
 
-    renderBlock(this.state, this.monoBuf, frames);
-
-    // 單聲道複製到所有輸出聲道
-    for (let ch = 0; ch < outChannels.length; ch++) {
-      outChannels[ch]!.set(this.monoBuf.subarray(0, frames));
+    if (outChannels.length >= 2) {
+      renderStereoBlock(this.state, this.outBufL, this.outBufR, frames);
+      outChannels[0]!.set(this.outBufL.subarray(0, frames));
+      outChannels[1]!.set(this.outBufR.subarray(0, frames));
+      for (let ch = 2; ch < outChannels.length; ch++) {
+        outChannels[ch]!.set(this.outBufL.subarray(0, frames));
+      }
+    } else {
+      renderStereoBlock(this.state, this.outBufL, null, frames);
+      outChannels[0]!.set(this.outBufL.subarray(0, frames));
     }
 
     if (

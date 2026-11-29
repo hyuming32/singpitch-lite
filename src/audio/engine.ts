@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 import type { Exercise } from '../core/exercise';
+import type { BackingSegment } from '../core/midiMix';
 import { A4_DEFAULT, midiToHz } from '../core/notes';
+import type { BackingSegmentFrames } from './dsp/backing';
 import type { GainBus } from './dsp/mixer';
 import {
   compileExercise,
@@ -45,6 +47,12 @@ export class AudioEngine {
   private audioSessionType: 'playback' | 'play-and-record' = 'playback';
   private _ctxToSongOffsetSec: number | null = null;
   private readonly gains: Partial<Record<GainBus, number>> = {};
+  private backingGeneration = 0;
+  private lastBackingMap: {
+    segments: readonly BackingSegment[];
+    speedFactor: number;
+    transposeSemitones: number;
+  } | null = null;
   private readonly posCallbacks = new Set<PositionCallback>();
   private readonly endedCallbacks = new Set<EndedCallback>();
 
@@ -135,6 +143,10 @@ export class AudioEngine {
 
       if (this.exercise) {
         this.sendCompiledExercise();
+      }
+      if (this.lastBackingMap) {
+        const m = this.lastBackingMap;
+        this.setBackingMap(m.segments, m.speedFactor, m.transposeSemitones);
       }
     })();
 
@@ -307,6 +319,87 @@ export class AudioEngine {
     this.post({ type: 'keyOff', midi });
   }
 
+  /** 載入伴奏音檔（以引擎 AudioContext 解碼並轉為 Int16 交錯立體聲傳送至 worklet），回傳記憶體佔用位元組數 */
+  async loadBacking(data: ArrayBuffer): Promise<number> {
+    await this.init();
+    const ctx = this.ctx;
+    const node = this.node;
+    if (!ctx || !node) {
+      throw new Error('音訊引擎尚未就緒，無法載入伴奏音檔。');
+    }
+
+    const gen = ++this.backingGeneration;
+    let decoded: AudioBuffer;
+    try {
+      decoded = await ctx.decodeAudioData(data);
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : '';
+      if (name === 'QuotaExceededError' || name === 'OutOfMemoryError') {
+        throw new Error('記憶體不足，無法解碼伴奏音檔。請關閉其他 App 後重試。');
+      }
+      throw new Error('無法解碼伴奏音檔，請確認是 MP3 音訊。');
+    }
+
+    if (gen !== this.backingGeneration || this.node !== node) {
+      return 0;
+    }
+
+    const frames = decoded.length;
+    const left = decoded.getChannelData(0);
+    const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
+    const pcm = new Int16Array(frames * 2);
+    for (let i = 0; i < frames; i++) {
+      pcm[i * 2] = Math.max(
+        -32768,
+        Math.min(32767, Math.round((left[i] ?? 0) * 32767)),
+      );
+      pcm[i * 2 + 1] = Math.max(
+        -32768,
+        Math.min(32767, Math.round((right[i] ?? 0) * 32767)),
+      );
+    }
+    const byteLength = pcm.byteLength;
+    const msg: WorkletInMessage = {
+      type: 'backingLoad',
+      pcm: pcm.buffer,
+      frames,
+    };
+    try {
+      node.port.postMessage(msg, [pcm.buffer]);
+    } catch {
+      // 忽略 worklet port 已關閉錯誤
+    }
+    return byteLength;
+  }
+
+  /** 清空並釋放伴奏音檔緩衝區 */
+  clearBacking(): void {
+    this.backingGeneration++;
+    this.lastBackingMap = null;
+    this.post({ type: 'backingClear' });
+  }
+
+  /** 設定伴奏音檔的播放段落、變速倍率與移調半音數 */
+  setBackingMap(
+    segments: readonly BackingSegment[],
+    speedFactor: number,
+    transposeSemitones: number,
+  ): void {
+    this.lastBackingMap = { segments, speedFactor, transposeSemitones };
+    if (!this.ctx || !this.node) {
+      return;
+    }
+    const sr = this.ctx.sampleRate;
+    const segFrames: BackingSegmentFrames[] = segments.map((s) => ({
+      startFrame: Math.round(s.start * sr),
+      endFrame: Math.round((s.start + s.dur) * sr),
+      srcStartFrame: Math.round(s.songStart * sr),
+    }));
+    const rate = speedFactor;
+    const pitch = Math.pow(2, transposeSemitones / 12);
+    this.post({ type: 'backingMap', segments: segFrames, rate, pitch });
+  }
+
   /** 設定指定匯流排或主音量（0..1+） */
   setGain(bus: GainBus, value: number): void {
     this.gains[bus] = value;
@@ -375,6 +468,8 @@ export class AudioEngine {
 
   /** 釋放所有音訊資源 */
   dispose(): void {
+    this.backingGeneration++;
+    this.lastBackingMap = null;
     this.posCallbacks.clear();
     this.endedCallbacks.clear();
     if (this.node) {

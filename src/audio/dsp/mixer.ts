@@ -1,3 +1,4 @@
+import { BackingPlayer } from './backing';
 import { MetronomeClick } from './click';
 import { DrumSynth } from './drums';
 import { AccompSynth } from './instruments';
@@ -15,7 +16,8 @@ export type GainBus =
   | 'metro'
   | 'keys'
   | 'accomp'
-  | 'rhythm';
+  | 'rhythm'
+  | 'backing';
 
 export interface MixerState {
   playing: boolean;
@@ -37,6 +39,7 @@ export interface MixerState {
   melodySingVoice: GlideVoice;
   clickSynth: MetronomeClick;
   metroSynth: MetronomeClick;
+  backingPlayer: BackingPlayer;
   bufMelody: Float32Array;
   bufMelodySing: Float32Array;
   bufPad: Float32Array;
@@ -46,6 +49,8 @@ export interface MixerState {
   bufClick: Float32Array;
   bufMetro: Float32Array;
   bufKeys: Float32Array;
+  bufBackingL: Float32Array;
+  bufBackingR: Float32Array;
 }
 
 const DEFAULT_BUF_SIZE = 4096;
@@ -75,6 +80,7 @@ export function createMixerState(
       keys: 1,
       accomp: 0.6,
       rhythm: 0.5,
+      backing: 0.8,
     },
     muteKeys: false,
     melodyPiano: new AdditivePiano(rate),
@@ -88,6 +94,7 @@ export function createMixerState(
     melodySingVoice: new GlideVoice(rate),
     clickSynth: new MetronomeClick(rate),
     metroSynth: new MetronomeClick(rate),
+    backingPlayer: new BackingPlayer(rate),
     bufMelody: new Float32Array(bufSize),
     bufMelodySing: new Float32Array(bufSize),
     bufPad: new Float32Array(bufSize),
@@ -97,6 +104,8 @@ export function createMixerState(
     bufClick: new Float32Array(bufSize),
     bufMetro: new Float32Array(bufSize),
     bufKeys: new Float32Array(bufSize),
+    bufBackingL: new Float32Array(bufSize),
+    bufBackingR: new Float32Array(bufSize),
   };
 }
 
@@ -112,6 +121,7 @@ export function stopExerciseVoices(state: MixerState): void {
   state.melodySingVoice.allOff();
   state.clickSynth.allOff();
   state.metroSynth.allOff();
+  state.backingPlayer.reset();
 }
 
 function dispatchEvent(state: MixerState, ev: SchedEvent): void {
@@ -183,19 +193,32 @@ function ensureBufferCapacity(state: MixerState, frames: number): void {
   state.bufClick = new Float32Array(frames);
   state.bufMetro = new Float32Array(frames);
   state.bufKeys = new Float32Array(frames);
+  state.bufBackingL = new Float32Array(frames);
+  state.bufBackingR = new Float32Array(frames);
 }
 
-/** 渲染一個音訊區塊至 out（單聲道），執行到期事件、分軌混音與軟限幅 */
+/** 渲染一個音訊區塊至單聲道 out */
 export function renderBlock(
   state: MixerState,
   out: Float32Array,
+  frames: number,
+): void {
+  renderStereoBlock(state, out, null, frames);
+}
+
+/** 渲染一個音訊區塊至立體聲 outL / outR（合成器單聲道＋伴奏音檔立體聲），執行到期事件、分軌混音與軟限幅 */
+export function renderStereoBlock(
+  state: MixerState,
+  outL: Float32Array,
+  outR: Float32Array | null,
   frames: number,
 ): void {
   if (frames <= 0) {
     return;
   }
   ensureBufferCapacity(state, frames);
-  out.fill(0, 0, frames);
+  outL.fill(0, 0, frames);
+  outR?.fill(0, 0, frames);
 
   if (state.playing) {
     const {
@@ -207,6 +230,8 @@ export function renderBlock(
       bufRhythm,
       bufClick,
       bufMetro,
+      bufBackingL,
+      bufBackingR,
       events,
       gains,
     } = state;
@@ -218,6 +243,8 @@ export function renderBlock(
     bufRhythm.fill(0, 0, frames);
     bufClick.fill(0, 0, frames);
     bufMetro.fill(0, 0, frames);
+    bufBackingL.fill(0, 0, frames);
+    bufBackingR.fill(0, 0, frames);
 
     const blockEnd = state.frame + frames;
     let pos = 0;
@@ -240,6 +267,7 @@ export function renderBlock(
         break;
       }
 
+      const chunkStartFrame = state.frame;
       state.melodyPiano.render(bufMelody, pos, chunk);
       state.melodyVoice.render(bufMelody, pos, chunk);
       state.melodySingPiano.render(bufMelodySing, pos, chunk);
@@ -250,6 +278,15 @@ export function renderBlock(
       state.drumSynth.render(bufRhythm, pos, chunk);
       state.clickSynth.render(bufClick, pos, chunk);
       state.metroSynth.render(bufMetro, pos, chunk);
+      if (state.backingPlayer.hasAudio && gains.backing > 0) {
+        state.backingPlayer.render(
+          bufBackingL,
+          bufBackingR,
+          pos,
+          chunk,
+          chunkStartFrame,
+        );
+      }
 
       pos += chunk;
       state.frame += chunk;
@@ -263,9 +300,10 @@ export function renderBlock(
     const gRhy = gains.rhythm;
     const gClk = gains.click;
     const gMet = gains.metro;
+    const gBack = gains.backing;
 
     for (let i = 0; i < frames; i++) {
-      out[i] =
+      const mono =
         bufMelody[i]! * gMel +
         bufMelodySing[i]! * gMelSing +
         bufPad[i]! * gPad +
@@ -274,6 +312,10 @@ export function renderBlock(
         bufRhythm[i]! * gRhy +
         bufClick[i]! * gClk +
         bufMetro[i]! * gMet;
+      outL[i] = mono + bufBackingL[i]! * gBack;
+      if (outR) {
+        outR[i] = mono + bufBackingR[i]! * gBack;
+      }
     }
   }
 
@@ -285,7 +327,11 @@ export function renderBlock(
     if (!state.muteKeys && state.gains.keys !== 0) {
       const gKeys = state.gains.keys;
       for (let i = 0; i < frames; i++) {
-        out[i] = out[i]! + bufKeys[i]! * gKeys;
+        const k = bufKeys[i]! * gKeys;
+        outL[i] = outL[i]! + k;
+        if (outR) {
+          outR[i] = outR[i]! + k;
+        }
       }
     }
   }
@@ -293,12 +339,17 @@ export function renderBlock(
   // 主音量與 tanh 軟限幅（|x| <= 0.98）
   const master = state.gains.master;
   if (master === 0) {
-    out.fill(0, 0, frames);
+    outL.fill(0, 0, frames);
+    outR?.fill(0, 0, frames);
     return;
   }
 
   for (let i = 0; i < frames; i++) {
-    const x = out[i]! * master;
-    out[i] = LIMIT_CEIL * Math.tanh(x * INV_LIMIT_CEIL);
+    const xL = outL[i]! * master;
+    outL[i] = LIMIT_CEIL * Math.tanh(xL * INV_LIMIT_CEIL);
+    if (outR) {
+      const xR = outR[i]! * master;
+      outR[i] = LIMIT_CEIL * Math.tanh(xR * INV_LIMIT_CEIL);
+    }
   }
 }

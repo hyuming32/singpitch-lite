@@ -33,6 +33,8 @@ export interface MidiMixerSettings {
   accompVolume: number;
   rhythmEnabled: boolean;
   rhythmVolume: number;
+  backingEnabled?: boolean;
+  backingVolume?: number;
 }
 
 export const DEFAULT_MIDI_MIXER: MidiMixerSettings = {
@@ -42,6 +44,8 @@ export const DEFAULT_MIDI_MIXER: MidiMixerSettings = {
   accompVolume: 60,
   rhythmEnabled: true,
   rhythmVolume: 50,
+  backingEnabled: true,
+  backingVolume: 80,
 };
 
 export interface MidiSongSettings {
@@ -331,6 +335,18 @@ function sanitizeMidiMixer(raw: unknown): MidiMixerSettings | undefined {
         ? obj.rhythmEnabled
         : DEFAULT_MIDI_MIXER.rhythmEnabled,
     rhythmVolume: clampVolume(obj.rhythmVolume, DEFAULT_MIDI_MIXER.rhythmVolume),
+    ...(typeof obj.backingEnabled === 'boolean'
+      ? { backingEnabled: obj.backingEnabled }
+      : {}),
+    ...(typeof obj.backingVolume === 'number' &&
+    Number.isFinite(obj.backingVolume)
+      ? {
+          backingVolume: clampVolume(
+            obj.backingVolume,
+            DEFAULT_MIDI_MIXER.backingVolume ?? 80,
+          ),
+        }
+      : {}),
   };
 }
 

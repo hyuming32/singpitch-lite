@@ -318,6 +318,7 @@ export function AppShell() {
               midiSource={isMidiPractice ? activeMidiSource : null}
               onUpdateMidiSongSettings={handleUpdateMidiSongSettings}
               practiceLogStore={logStore}
+              songPackStore={songPackStore}
               onBack={() => navigateTo(isMidiPractice ? 'midi' : 'scale')}
             />
           </ErrorBoundary>

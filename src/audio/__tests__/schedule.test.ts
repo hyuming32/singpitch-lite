@@ -3,7 +3,6 @@ import { buildExercise } from '../../core/exercise';
 import { parseMidi, type MidiAsset } from '../../core/midi';
 import { buildMidiExercise, computeMidiBars } from '../../core/midiExercise';
 import { BUILTIN_PATTERNS } from '../../core/patterns';
-import { parseSongPack } from '../../core/songPack';
 import { compileExercise } from '../dsp/schedule';
 
 describe('compileExercise', () => {
@@ -352,12 +351,11 @@ describe('compileExercise', () => {
     const fs = (await import(/* @vite-ignore */ ('node:' + 'fs'))) as {
       readFileSync: (path: URL) => Uint8Array;
     };
+    // 「測試弱起 120 第一拍1.3.f2y」歌曲包裡的 melody.mid（VocalMIDI 1.2 產生）
     const data = fs.readFileSync(
-      new URL('../../../docs/ref/測試弱起 120 第一拍1.3.f2y', import.meta.url),
+      new URL('./fixtures/pickup-120-first-beat-1.3.mid', import.meta.url),
     );
-    const pack = parseSongPack(new Uint8Array(data));
-    expect(pack.midiBytes).toBeDefined();
-    const asset = parseMidi(pack.midiBytes!);
+    const asset = parseMidi(new Uint8Array(data));
     const bars = computeMidiBars(asset);
     expect(bars.length).toBeGreaterThanOrEqual(2);
 

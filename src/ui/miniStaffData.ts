@@ -65,6 +65,10 @@ export interface JianpuDisplayToken {
   note: JianpuNote;
   beats: number;
   glideToNext: boolean;
+  /** 此音後換氣（v） */
+  breathAfter?: boolean;
+  /** 此音後畫小節線（|） */
+  barAfter?: boolean;
 }
 
 /** 將圖案轉為簡譜顯示記號陣列（含高低音點、延長與滑音資訊） */
@@ -76,17 +80,23 @@ export function buildJianpuTokens(
 ): JianpuDisplayToken[] {
   const parsed = parseJianpu(pattern.jianpu);
   return parsed.events.map((ev) => {
+    const marks = {
+      ...(ev.breathAfter ? { breathAfter: true } : {}),
+      ...(ev.barAfter ? { barAfter: true } : {}),
+    };
     if (ev.semitone === null) {
       return {
         note: { digit: '0', accidental: '', octave: 0 },
         beats: ev.beats,
         glideToNext: false,
+        ...marks,
       };
     }
     return {
       note: toJianpu(tonicMidi + ev.semitone, key, mode, tonicMidi),
       beats: ev.beats,
       glideToNext: ev.glideToNext,
+      ...marks,
     };
   });
 }

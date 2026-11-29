@@ -311,8 +311,46 @@ export function noteGlyphs(
       dur: n.dur,
       ...(n.endMidi !== undefined ? { endMidi: n.endMidi } : {}),
       ...(n.silent ? { silent: true } : {}),
+      ...scaleDurationGlyph(n.beats),
     };
   });
+}
+
+/** 樂句化音階練習：依譜面時值給五線譜音符種類與簡譜減時線（舊版一音一拍不加） */
+function scaleDurationGlyph(
+  beats: number | undefined,
+): Partial<Pick<NoteGlyph, 'durationType' | 'dotted' | 'jianpuUnderlines' | 'jianpuDot'>> {
+  if (beats === undefined || !Number.isFinite(beats) || beats <= 0) {
+    return {};
+  }
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+  const table: Array<[number, NoteDurationType, boolean, 0 | 1 | 2]> = [
+    [0.25, 'sixteenth', false, 2],
+    [0.375, 'sixteenth', true, 2],
+    [0.5, 'eighth', false, 1],
+    [0.75, 'eighth', true, 1],
+    [1, 'quarter', false, 0],
+    [1.5, 'quarter', true, 0],
+    [2, 'half', false, 0],
+    [3, 'half', true, 0],
+    [4, 'whole', false, 0],
+  ];
+  for (const [b, type, dotted, ul] of table) {
+    if (near(beats, b)) {
+      return {
+        durationType: type,
+        ...(dotted ? { dotted: true, jianpuDot: true } : {}),
+        ...(ul > 0 ? { jianpuUnderlines: ul } : {}),
+      };
+    }
+  }
+  if (beats > 4) {
+    return { durationType: 'whole' };
+  }
+  if (beats > 2) {
+    return { durationType: 'half' };
+  }
+  return {};
 }
 
 /** 找出目前秒數正在播放／演唱的音符索引；若不在任何音符區間內回傳 -1 */

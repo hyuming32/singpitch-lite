@@ -446,6 +446,63 @@ button:disabled {
   opacity: 0.85;
 }
 
+/* 減時線（8 分一條、16 分兩條）、附點、換氣、小節線 */
+.jianpu-underlines {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.jianpu-ul {
+  display: block;
+  height: 1px;
+  background: currentColor;
+}
+
+.jianpu-underlines.has-2 {
+  bottom: 1px;
+}
+
+.jianpu-aug-dot {
+  margin-left: 1px;
+}
+
+.jianpu-breath {
+  font-weight: 700;
+  opacity: 0.7;
+  margin-left: -2px;
+  align-self: flex-start;
+}
+
+.jianpu-bar {
+  opacity: 0.45;
+  margin: 0 2px;
+}
+
+/* 教材圖案：拍號與說明 */
+.pattern-card-meter {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(76, 164, 255, 0.14);
+  color: #1d5fa8;
+  margin-right: 6px;
+}
+
+.pattern-card-tip {
+  font-size: 12px;
+  line-height: 1.35;
+  opacity: 0.75;
+  margin: 2px 0 4px;
+  text-align: left;
+}
+
 /* 右側設定欄 */
 .settings-sidebar {
   background-color: var(--panel);

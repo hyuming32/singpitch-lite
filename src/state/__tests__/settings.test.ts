@@ -181,6 +181,7 @@ describe('toExerciseOptions 與摘要', () => {
       countInBeats: 0,
       mode: 'follow',
       shadowGapMultiplier: 1,
+      phrasing: true,
     });
 
     // repeatsPerKey 統一映射到 ExerciseOptions.repeats（'inf' 時建立 1 遍）

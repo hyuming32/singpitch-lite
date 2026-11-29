@@ -28,6 +28,16 @@ export const PATTERN_CATEGORIES: readonly CategoryInfo[] = [
   { id: '跳音／琶音', label: '跳音／琶音', description: '訓練大音程跳唱與音域靈活度' },
   { id: '滑音／警笛', label: '滑音／警笛', description: '暖身與換聲過渡' },
   { id: '基礎', label: '基礎', description: '長音與半音' },
+  {
+    id: '視唱階梯',
+    label: '視唱階梯',
+    description: '照教材順序：Sol-Mi → La → Re-Do → 五聲 → Fa → 高音 Do → Ti → 音程 → 半音，一次只加一個新東西',
+  },
+  {
+    id: '暖聲練習曲',
+    label: '暖聲練習曲',
+    description: '有節奏、有換氣的完整暖聲句子（’ 是換氣，底線是 8 分音符）',
+  },
   { id: '我的', label: '我的', description: '自訂的練習' },
 ];
 

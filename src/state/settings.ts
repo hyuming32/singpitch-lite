@@ -694,6 +694,7 @@ export function toExerciseOptions(settings: PracticeSettings): ExerciseOptions {
     countInBeats: settings.countIn ? 4 : 0,
     mode: settings.mode,
     shadowGapMultiplier: settings.shadowGapMultiplier,
+    phrasing: true,
   };
 }
 

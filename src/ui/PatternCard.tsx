@@ -32,6 +32,9 @@ export function PatternCard({
       <div className="pattern-card-top">
         <span className="pattern-card-name">{pattern.name}</span>
         <span className="pattern-card-top-right">
+          {pattern.meter && pattern.meter !== '4/4' && (
+            <span className="pattern-card-meter">{pattern.meter}</span>
+          )}
           <span className="pattern-card-chord">和弦 {pattern.chords}</span>
           <span className={`pattern-fit-badge ${fit.fits ? '' : 'is-out'}`}>
             {badgeText}
@@ -48,6 +51,7 @@ export function PatternCard({
           {badgeText}
         </span>
       </div>
+      {pattern.tip && <p className="pattern-card-tip">{pattern.tip}</p>}
       <div className="pattern-card-staff">
         <MiniStaff pattern={pattern} />
       </div>

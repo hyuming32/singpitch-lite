@@ -5,7 +5,9 @@ export const KARAOKE_SONG_STORAGE_PREFIX = 'singpitch-karaoke-song:';
 
 export const KARAOKE_TRANSPOSE_MIN = -6;
 export const KARAOKE_TRANSPOSE_MAX = 6;
-export const KARAOKE_SPEED_MIN = 50;
+export const KARAOKE_SPEED_MIN = 10;
+/** 低於這個速度（%）提醒：錄音拉慢音質會變差 */
+export const KARAOKE_SPEED_WARN_BELOW = 50;
 export const KARAOKE_SPEED_MAX = 150;
 export const KARAOKE_SPEED_STEP = 10;
 export const KARAOKE_OFFSET_MIN = -30;

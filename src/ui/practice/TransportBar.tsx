@@ -24,6 +24,9 @@ interface TransportBarProps {
   repeatsPerKey: RepeatsPerKeyOption;
   currentPass: number;
   bpm: number;
+  /** 可輸入的最低／最高 BPM（MIDI 依原速 10–150% 換算；省略時用 40–208） */
+  bpmMin?: number;
+  bpmMax?: number;
   metronome: boolean;
   firstBeat: number;
   transposeOffset: number;
@@ -134,6 +137,8 @@ export function TransportBar({
   repeatsPerKey,
   currentPass,
   bpm,
+  bpmMin = BPM_MIN,
+  bpmMax = BPM_MAX,
   metronome,
   firstBeat,
   transposeOffset,
@@ -184,16 +189,18 @@ export function TransportBar({
 
   const bpmEdit = useBpmEdit({
     bpm,
+    minBpm: bpmMin,
+    maxBpm: bpmMax,
     onCommit: onBpmChange,
     onEditingChange: onBpmEditingChange,
   });
   const minusBpmHold = useHoldRepeat({
     onStep: () => onBpmStep(-1),
-    disabled: bpm <= BPM_MIN,
+    disabled: bpm <= bpmMin,
   });
   const plusBpmHold = useHoldRepeat({
     onStep: () => onBpmStep(1),
-    disabled: bpm >= BPM_MAX,
+    disabled: bpm >= bpmMax,
   });
 
   // 量測播放列中間實際可用寬度（扣除左右 padding），自動調整音型名稱字級
@@ -407,7 +414,7 @@ export function TransportBar({
           type="button"
           className="tb-btn tb-step-btn"
           aria-label="降低速度"
-          disabled={bpm <= BPM_MIN}
+          disabled={bpm <= bpmMin}
           onContextMenu={(e) => e.preventDefault()}
           {...minusBpmHold}
         >
@@ -471,7 +478,7 @@ export function TransportBar({
           type="button"
           className="tb-btn tb-step-btn"
           aria-label="提高速度"
-          disabled={bpm >= BPM_MAX}
+          disabled={bpm >= bpmMax}
           onContextMenu={(e) => e.preventDefault()}
           {...plusBpmHold}
         >

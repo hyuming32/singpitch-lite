@@ -6,11 +6,13 @@ import {
   BPM_MIN,
   filterBpmInputChars,
   formatBpm,
-  parseBpmInput,
 } from '../state/settings';
 
 export interface UseBpmEditOptions {
   bpm: number;
+  /** 允許的最低／最高 BPM，省略時 40–208 */
+  minBpm?: number;
+  maxBpm?: number;
   onCommit: (nextBpm: number) => void;
   onEditingChange?: (editing: boolean) => void;
 }
@@ -18,9 +20,18 @@ export interface UseBpmEditOptions {
 /** 管理 BPM 直接輸入狀態：點數字開啟小數輸入框並全選，Enter／失焦套用，Esc 取消 */
 export function useBpmEdit({
   bpm,
+  minBpm = BPM_MIN,
+  maxBpm = BPM_MAX,
   onCommit,
   onEditingChange,
 }: UseBpmEditOptions) {
+  const parseInRange = (raw: string): number | null => {
+    const t = raw.trim();
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t)) return null;
+    const n = Number(t);
+    if (!Number.isFinite(n)) return null;
+    return Math.round(Math.min(maxBpm, Math.max(minBpm, n)) * 10) / 10;
+  };
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => formatBpm(bpm));
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -60,7 +71,7 @@ export function useBpmEdit({
   const commit = () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    const parsed = parseBpmInput(inputRef.current?.value ?? draft);
+    const parsed = parseInRange(inputRef.current?.value ?? draft);
     if (
       typeof document !== 'undefined' &&
       inputRef.current &&
@@ -146,7 +157,7 @@ export function useBpmEdit({
       if (finishedRef.current) return;
       if (!/^\d+(?:\.\d)?$/.test(next)) return;
       const num = Math.round(Number(next) * 10) / 10;
-      if (!Number.isFinite(num) || num < BPM_MIN || num > BPM_MAX) return;
+      if (!Number.isFinite(num) || num < minBpm || num > maxBpm) return;
       if (num === bpmRef.current) return;
       onCommitRef.current(num);
     }, 700);

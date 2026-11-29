@@ -1,3 +1,8 @@
+import {
+  MIDI_FULL_MIX_MIN_SPEED,
+  MIDI_SPEED_MAX,
+  MIDI_SPEED_MIN,
+} from '../../core/midiSpeed';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   analyzeShadowNotes,
@@ -101,6 +106,7 @@ import {
   repeatsPerKeyToCount,
   resolveVoiceDisplay,
   stepBpm,
+  BPM_MAX,
   toExerciseOptions,
   type PracticeModeOption,
   type PracticeSettings,
@@ -667,8 +673,16 @@ export function PracticePage({
     ? (midiMetronomeOverride ?? (rhythmActive ? false : settings.metronome))
     : settings.metronome;
 
+  // 變速低於 50%：只播旋律與節拍器（伴奏錄音拉太慢音質差，合成伴奏也一起關）
+  const midiMelodyOnly =
+    isMidiMode &&
+    (midiSource?.songSettings.speedPercent ?? 100) < MIDI_FULL_MIX_MIN_SPEED;
+  const midiMelodyOnlyRef = useRef(midiMelodyOnly);
+  midiMelodyOnlyRef.current = midiMelodyOnly;
+
   const hasAccompOrRhythmEnabled =
     isMidiMode &&
+    !midiMelodyOnly &&
     Boolean(
       (midiMixLayers?.hasAccompTracks &&
         midiMixer.accompEnabled &&
@@ -1233,7 +1247,7 @@ export function PracticePage({
       return;
     }
     const speedFactor =
-      Math.max(25, Math.min(150, buildMidiSource.songSettings.speedPercent)) /
+      Math.max(MIDI_SPEED_MIN, Math.min(MIDI_SPEED_MAX, buildMidiSource.songSettings.speedPercent)) /
       100;
     const transpose = Math.max(
       -12,
@@ -1306,14 +1320,16 @@ export function PracticePage({
       const vocalGain = midiMixer.vocalEnabled
         ? midiMixer.vocalVolume / 100
         : 0;
-      const accompGain = midiMixer.accompEnabled
-        ? midiMixer.accompVolume / 100
-        : 0;
-      const rhythmGain = midiMixer.rhythmEnabled
-        ? midiMixer.rhythmVolume / 100
-        : 0;
+      const accompGain =
+        midiMixer.accompEnabled && !midiMelodyOnly
+          ? midiMixer.accompVolume / 100
+          : 0;
+      const rhythmGain =
+        midiMixer.rhythmEnabled && !midiMelodyOnly
+          ? midiMixer.rhythmVolume / 100
+          : 0;
       const backingGain =
-        hasBackingTrack && (midiMixer.backingEnabled ?? true)
+        hasBackingTrack && (midiMixer.backingEnabled ?? true) && !midiMelodyOnly
           ? (midiMixer.backingVolume ?? 80) / 100
           : 0;
       engine.setGain('melody', vocalGain);
@@ -1328,7 +1344,14 @@ export function PracticePage({
       engine.setGain('rhythm', 0);
       engine.setGain('backing', 0);
     }
-  }, [engine, hasBackingTrack, isMidiMode, midiMixer, settings.singPianoVolume]);
+  }, [
+    engine,
+    hasBackingTrack,
+    isMidiMode,
+    midiMelodyOnly,
+    midiMixer,
+    settings.singPianoVolume,
+  ]);
 
   useEffect(() => {
     if (
@@ -1763,7 +1786,7 @@ export function PracticePage({
     const prevBpm = midiBuild.res.effectiveBpm;
     const baseBpm = midiBuild.res.baseBpm;
     // 速度以 BPM 0.1 精度換算回百分比（與音階練唱相同：±1 BPM、可輸入小數）
-    const clampedSpeed = Math.max(25, Math.min(150, nextSpeedRaw));
+    const clampedSpeed = Math.max(MIDI_SPEED_MIN, Math.min(MIDI_SPEED_MAX, nextSpeedRaw));
     const nextBpm = Math.round(baseBpm * (clampedSpeed / 100) * 10) / 10;
     if (nextBpm === prevBpm) return;
     const nextSpeed = Math.round((nextBpm / baseBpm) * 100 * 10000) / 10000;
@@ -1786,7 +1809,11 @@ export function PracticePage({
 
   function applyBpmChange(nextRaw: number) {
     if (isMidiMode && midiBuild?.res) {
-      const nextSpeed = (clampBpm(nextRaw) / midiBuild.res.baseBpm) * 100;
+      // MIDI 不受 40 BPM 下限限制，只受變速 10–150% 限制
+      const rawBpm = Number.isFinite(nextRaw)
+        ? Math.round(Math.min(BPM_MAX, Math.max(1, nextRaw)) * 10) / 10
+        : midiBuild.res.effectiveBpm;
+      const nextSpeed = (rawBpm / midiBuild.res.baseBpm) * 100;
       applyMidiSpeedChange(nextSpeed);
       return;
     }
@@ -1811,7 +1838,7 @@ export function PracticePage({
 
   function handleBpmStep(delta: -1 | 1) {
     if (isMidiMode && midiBuild?.res) {
-      applyBpmChange(stepBpm(midiBuild.res.effectiveBpm, delta));
+      applyBpmChange(midiBuild.res.effectiveBpm + delta);
       return;
     }
     applyBpmChange(stepBpm(settingsRef.current.bpm, delta));
@@ -1910,17 +1937,22 @@ export function PracticePage({
           : 0;
         engine.setGain('melody', vocalGain);
         engine.setGain('melodySing', vocalGain);
+        const melodyOnly = midiMelodyOnlyRef.current;
         engine.setGain(
           'accomp',
-          midiMixer.accompEnabled ? midiMixer.accompVolume / 100 : 0,
+          midiMixer.accompEnabled && !melodyOnly
+            ? midiMixer.accompVolume / 100
+            : 0,
         );
         engine.setGain(
           'rhythm',
-          midiMixer.rhythmEnabled ? midiMixer.rhythmVolume / 100 : 0,
+          midiMixer.rhythmEnabled && !melodyOnly
+            ? midiMixer.rhythmVolume / 100
+            : 0,
         );
         engine.setGain(
           'backing',
-          hasBackingTrack && (midiMixer.backingEnabled ?? true)
+          hasBackingTrack && (midiMixer.backingEnabled ?? true) && !melodyOnly
             ? (midiMixer.backingVolume ?? 80) / 100
             : 0,
         );
@@ -3741,6 +3773,16 @@ export function PracticePage({
         repeatsPerKey={settings.repeatsPerKey}
         currentPass={currentPassNum}
         bpm={effectiveBpm}
+        bpmMin={
+          isMidiMode && midiBuild?.res
+            ? Math.ceil(midiBuild.res.baseBpm * MIDI_SPEED_MIN) / 100
+            : undefined
+        }
+        bpmMax={
+          isMidiMode && midiBuild?.res
+            ? Math.floor(midiBuild.res.baseBpm * MIDI_SPEED_MAX) / 100
+            : undefined
+        }
         metronome={effectiveMetronome}
         firstBeat={exercise?.clicks[0]?.t ?? 0}
         transposeOffset={

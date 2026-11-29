@@ -1045,7 +1045,7 @@ export function MidiPage({
               </div>
             </div>
 
-            {/* 4. 變速（25%–150%，每 5% 一格） */}
+            {/* 4. 變速（10%–150%，每 5% 一格；低於 50% 只播旋律與節拍器） */}
             <div className="setting-row setting-row-stack">
               <div className="setting-row-inline-head">
                 <label className="setting-label" htmlFor="midi-speed-range">
@@ -1063,10 +1063,10 @@ export function MidiPage({
                   type="button"
                   className="stepper-btn"
                   aria-label="減慢 5%"
-                  disabled={songSettings.speedPercent <= 25}
+                  disabled={songSettings.speedPercent <= 10}
                   onClick={() =>
                     updateSongSettings({
-                      speedPercent: Math.max(25, Math.round(songSettings.speedPercent / 5) * 5 - 5),
+                      speedPercent: Math.max(10, Math.round(songSettings.speedPercent / 5) * 5 - 5),
                     })
                   }
                 >
@@ -1076,7 +1076,7 @@ export function MidiPage({
                   id="midi-speed-range"
                   className="setting-range"
                   type="range"
-                  min={25}
+                  min={10}
                   max={150}
                   step={5}
                   value={songSettings.speedPercent}
@@ -1098,6 +1098,11 @@ export function MidiPage({
                   ＋
                 </button>
               </div>
+              {songSettings.speedPercent < 50 && (
+                <p className="midi-speed-note" role="status">
+                  低於 50% 只播旋律與節拍器，伴奏會自動靜音。
+                </p>
+              )}
             </div>
 
             {/* 5. 調性判斷與手動覆寫 */}

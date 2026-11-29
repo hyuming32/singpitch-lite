@@ -59,7 +59,8 @@ describe('karaokeSettings 個人設定讀寫與夾限', () => {
     expect(clampTransposeSemitones(10)).toBe(6);
     expect(clampTransposeSemitones(2.4)).toBe(2);
 
-    expect(clampSpeedPercent(20)).toBe(50);
+    expect(clampSpeedPercent(20)).toBe(20);
+    expect(clampSpeedPercent(5)).toBe(10);
     expect(clampSpeedPercent(200)).toBe(150);
     expect(clampSpeedPercent(114)).toBe(110);
 

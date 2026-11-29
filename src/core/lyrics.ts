@@ -1304,7 +1304,7 @@ export function convertLyricsToPassTime(
   },
 ): LyricDocument {
   const offsetSec = opts.offsetSec ?? 0;
-  const speedPercent = Math.max(25, Math.min(150, opts.speedPercent ?? 100));
+  const speedPercent = Math.max(10, Math.min(150, opts.speedPercent ?? 100));
   const speedFactor = speedPercent / 100;
   const regionDur = Math.max(0.05, opts.regionEndOrigSec - opts.regionStartOrigSec);
   const passDur = regionDur / speedFactor;

@@ -9,6 +9,7 @@ import {
   clampVolumePercent,
   KARAOKE_SPEED_MAX,
   KARAOKE_SPEED_MIN,
+  KARAOKE_SPEED_WARN_BELOW,
   KARAOKE_SPEED_STEP,
   KARAOKE_TRANSPOSE_MAX,
   KARAOKE_TRANSPOSE_MIN,
@@ -674,6 +675,11 @@ export function KaraokePage({
                 updateSongSettings({ speedPercent: Number(e.target.value) })
               }
             />
+            {songSettings.speedPercent < KARAOKE_SPEED_WARN_BELOW && (
+              <span className="karaoke-speed-warn" role="status">
+                低於 50% 音質會明顯變差，不建議
+              </span>
+            )}
           </label>
 
           <div className="karaoke-offset-row">

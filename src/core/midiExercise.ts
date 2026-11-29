@@ -1,3 +1,4 @@
+import { MIDI_SPEED_MIN } from './midiSpeed';
 import type {
   ClickEvent,
   Exercise,
@@ -40,7 +41,7 @@ export interface MidiExerciseOptions {
   endBar: number;
   /** 移調半音數（-12..+12），預設 0 */
   transposeSemitones?: number;
-  /** 變速百分比（25..150），預設 100 */
+  /** 變速百分比（10..150），預設 100 */
   speedPercent?: number;
   /** 未移調前的調性；未提供時自動以 detectKey 判斷 */
   originalKey?: Key;
@@ -627,7 +628,7 @@ export function buildMidiExercise(
     Math.min(12, Math.round(opts.transposeSemitones ?? 0)),
   );
   const speedPercent = Math.max(
-    25,
+    MIDI_SPEED_MIN,
     Math.min(150, sanitizeSpeedValue(opts.speedPercent)),
   );
   const speedFactor = speedPercent / 100;

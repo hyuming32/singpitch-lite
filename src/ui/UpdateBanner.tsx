@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import {
+  formatAppVersion,
   getSwUpdateController,
   type SwUpdateController,
 } from '../state/swUpdate';
@@ -13,17 +14,22 @@ export interface UpdateBannerProps {
 export function UpdateBannerView({
   visible,
   onUpdate,
+  nextRelease,
 }: {
   visible: boolean;
   onUpdate: () => void;
+  nextRelease?: string;
 }) {
+  const nextVersion = formatAppVersion(nextRelease);
   if (!visible) {
     return null;
   }
 
   return (
     <div className="update-banner" role="status" aria-live="polite">
-      <span className="update-banner-text">有新版本</span>
+      <span className="update-banner-text">
+        {nextVersion ? `有新版本 ${nextVersion}` : '有新版本'}
+      </span>
       <button type="button" className="update-banner-btn" onClick={onUpdate}>
         更新
       </button>
@@ -43,6 +49,7 @@ export function UpdateBanner({ controller }: UpdateBannerProps) {
   return (
     <UpdateBannerView
       visible={state.updateAvailable}
+      nextRelease={state.nextRelease}
       onUpdate={() => ctrl.applyUpdate()}
     />
   );

@@ -22,6 +22,18 @@ export interface SwContainerLike {
 export interface SwUpdateState {
   updateAvailable: boolean;
   release: string;
+  /** 等待啟用的新版本 release（查得到時才有） */
+  nextRelease?: string;
+}
+
+/** release（例：1.0.0-abcdef123456）→ 顯示用版本號（V1.0、V1.0.1） */
+export function formatAppVersion(release: string | undefined | null): string {
+  if (!release) return '';
+  const semver = release.split('-')[0] ?? '';
+  const m = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(semver);
+  if (!m) return release;
+  const patch = m[3] ?? '0';
+  return patch === '0' ? `V${m[1]}.${m[2]}` : `V${m[1]}.${m[2]}.${patch}`;
 }
 
 export interface SwUpdateController {
@@ -136,7 +148,8 @@ export function createSwUpdateController(
     const next: SwUpdateState = { ...state, ...patch };
     if (
       next.updateAvailable === state.updateAvailable &&
-      next.release === state.release
+      next.release === state.release &&
+      next.nextRelease === state.nextRelease
     ) {
       return;
     }
@@ -149,6 +162,11 @@ export function createSwUpdateController(
     // 僅在已有 controller（非首次安裝）且有 waiting worker 時提示更新
     const available = Boolean(registration.waiting && container.controller);
     setState({ updateAvailable: available });
+    if (available) {
+      queryWorkerRelease(registration.waiting, (rel) => {
+        setState({ nextRelease: rel });
+      });
+    }
   }
 
   function handleControllerChange(): void {

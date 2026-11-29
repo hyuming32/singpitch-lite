@@ -555,6 +555,7 @@ export function KaraokePage({
           />
         </div>
 
+        <div className="karaoke-side">
         <section className="karaoke-transport" aria-label="播放控制">
           <div className="karaoke-seek-row">
             <span ref={elapsedElRef} className="karaoke-time">
@@ -763,6 +764,7 @@ export function KaraokePage({
             </dl>
           )}
         </details>
+        </div>
       </div>
     );
   }

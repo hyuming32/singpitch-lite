@@ -6333,3 +6333,61 @@ button:disabled {
     bottom: calc(68px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* === 卡拉OK 播放頁：可捲動、字幕區不被壓扁；手機橫放改左右兩欄 === */
+.karaoke-page {
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.karaoke-stage {
+  flex-shrink: 0;
+}
+
+.karaoke-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .karaoke-page.karaoke-player-view {
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(250px, 2fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px 12px;
+    overflow: hidden;
+    padding-top: 8px;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .karaoke-player-view .karaoke-player-header {
+    grid-column: 1 / -1;
+  }
+
+  .karaoke-player-view .karaoke-stage {
+    grid-column: 1;
+    grid-row: 2;
+    height: auto;
+    min-height: 120px;
+  }
+
+  .karaoke-player-view .karaoke-side {
+    grid-column: 2;
+    grid-row: 2;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 10px;
+    padding-bottom: 4px;
+  }
+}
+
+.app-release-code {
+  font-size: 11px;
+  opacity: 0.6;
+}

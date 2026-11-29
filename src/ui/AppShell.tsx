@@ -8,7 +8,7 @@ import {
 } from '../state/midiLibrary';
 import { createPracticeLogStore } from '../state/practiceLogStore';
 import { createSongPackStore } from '../state/songPackStore';
-import { getSwUpdateController } from '../state/swUpdate';
+import { formatAppVersion, getSwUpdateController } from '../state/swUpdate';
 import {
   loadSettings,
   saveSettings,
@@ -636,7 +636,9 @@ export function AppShell() {
               <div className="modal-section">
                 <h3 className="modal-section-title">版本資訊</h3>
                 <p className="app-version-text">
-                  目前版本：<code>{swState.release}</code>
+                  目前版本：<strong>{formatAppVersion(swState.release)}</strong>
+                  <br />
+                  <code className="app-release-code">{swState.release}</code>
                 </p>
               </div>
             </div>

@@ -481,6 +481,128 @@ function resolveTonicMidi(
   return Math.max(24, Math.min(96, (octave + 1) * 12 + pc));
 }
 
+/** 弱起小節分析結果（原速秒數） */
+export interface PickupBarInfo {
+  /** 第 1 小節開始秒數（通常為 0） */
+  pickupStart: number;
+  /** 第 2 小節開始秒數（歌曲第一個重拍） */
+  downbeatSec: number;
+  /** 第 2 小節每拍秒數（原速） */
+  beatSec: number;
+  /** 第 2 小節的拍號拍數（預備拍拍數） */
+  countInBeats: number;
+  /** 弱起小節內的歌曲真實拍點（原速、由小到大，皆為弱拍） */
+  realBeatTimes: number[];
+  /** 第一個歌曲真實拍點（若弱起小節內無拍點則為 downbeatSec） */
+  firstRealBeat: number;
+}
+
+/** 預備拍計算結果 */
+export interface MidiCountInResult {
+  /** A–B 區間在播放時間軸上的起始秒數 */
+  offset: number;
+  /** 預備拍敲擊事件（播放時間軸） */
+  clicks: ClickEvent[];
+}
+
+/**
+ * 判斷 A–B 區間是否從整首第 1 小節的弱起小節開始，並回傳真實拍點資訊。
+ * 僅當 startBar === 1、至少有 2 小節、且第 1 小節拍數少於第 2 小節或每拍秒數與第 2 小節差超過 1% 時成立。
+ */
+export function resolvePickupBarInfo(
+  bars: readonly MidiBarInfo[],
+  startBar: number,
+): PickupBarInfo | null {
+  if (bars.length < 2) {
+    return null;
+  }
+  const sBar = Math.max(1, Math.min(bars.length, Math.round(startBar)));
+  if (sBar !== 1) {
+    return null;
+  }
+
+  const bar1 = bars[0]!;
+  const bar2 = bars[1]!;
+  const beatSec =
+    Number.isFinite(bar2.bpm) && bar2.bpm > 0
+      ? 60 / bar2.bpm
+      : (bar2.end - bar2.start) / Math.max(1, bar2.beatsInBar);
+  if (!(beatSec > 0)) {
+    return null;
+  }
+
+  // 僅當第 1 小節拍數少於第 2 小節時視為弱起小節，避免將正常的第 1→2 小節中途變速（如 4/4 120→90 BPM）誤判為弱起
+  const isPickup = bar1.beatsInBar < bar2.beatsInBar;
+  if (!isPickup) {
+    return null;
+  }
+
+  const S = bar1.start;
+  const D = bar2.start;
+  const realBeatTimes: number[] = [];
+  for (let k = 1; ; k++) {
+    const t = D - k * beatSec;
+    if (t < S - 0.001) {
+      break;
+    }
+    realBeatTimes.push(Math.max(S, t));
+  }
+  realBeatTimes.reverse();
+
+  const firstRealBeat = realBeatTimes.length > 0 ? realBeatTimes[0]! : D;
+  const countInBeats = Math.max(1, bar2.numerator ?? bar2.beatsInBar);
+
+  return {
+    pickupStart: S,
+    downbeatSec: D,
+    beatSec,
+    countInBeats,
+    realBeatTimes,
+    firstRealBeat,
+  };
+}
+
+/**
+ * 共用的 MIDI 預備拍與區間起始偏移計算。
+ * 供練唱排程（buildMidiExercise）、混音層（buildMidiMixLayers）與畫面進度換算共同使用。
+ */
+export function computeMidiCountIn(
+  bars: readonly MidiBarInfo[],
+  startBar: number,
+  speedFactor: number,
+  countIn: boolean,
+): MidiCountInResult {
+  if (bars.length === 0 || !countIn) {
+    return { offset: 0, clicks: [] };
+  }
+
+  const safeSpeed = speedFactor > 0 ? speedFactor : 1;
+  const pickup = resolvePickupBarInfo(bars, startBar);
+  if (pickup !== null) {
+    const beatSecScaled = pickup.beatSec / safeSpeed;
+    const clicks: ClickEvent[] = [];
+    for (let i = 0; i < pickup.countInBeats; i++) {
+      clicks.push({ t: i * beatSecScaled, accent: i === 0 });
+    }
+    const offset =
+      pickup.countInBeats * beatSecScaled -
+      (pickup.firstRealBeat - pickup.pickupStart) / safeSpeed;
+    return { offset, clicks };
+  }
+
+  const sBar = Math.max(1, Math.min(bars.length, Math.round(startBar)));
+  const firstBar = bars[sBar - 1]!;
+  const beatSecScaled = 60 / (firstBar.bpm * safeSpeed);
+  const clicks: ClickEvent[] = [];
+  for (let i = 0; i < firstBar.beatsInBar; i++) {
+    clicks.push({ t: i * beatSecScaled, accent: i === 0 });
+  }
+  return {
+    offset: firstBar.beatsInBar * beatSecScaled,
+    clicks,
+  };
+}
+
 /** 將 MidiAsset 與練習選項轉換為現有 PracticePage／AudioEngine 使用的 Exercise */
 export function buildMidiExercise(
   asset: MidiAsset,
@@ -520,16 +642,15 @@ export function buildMidiExercise(
 
   const baseBpm = sliced.baseBpm;
   const effectiveBpm = Math.round(baseBpm * speedFactor * 10) / 10;
-  const beatSec = 60 / (baseBpm * speedFactor);
 
-  const clicks: ClickEvent[] = [];
-  let tCursor = 0;
-  if (countIn) {
-    for (let i = 0; i < sliced.beatsInBar; i++) {
-      clicks.push({ t: tCursor + i * beatSec, accent: i === 0 });
-    }
-    tCursor += sliced.beatsInBar * beatSec;
-  }
+  const { offset: countInOffset, clicks } = computeMidiCountIn(
+    bars,
+    opts.startBar,
+    speedFactor,
+    countIn,
+  );
+  const pickup = resolvePickupBarInfo(bars, opts.startBar);
+  let tCursor = countInOffset;
 
   const passDur = sliced.regionDur / speedFactor;
   const notes: NoteEvent[] = [];
@@ -550,12 +671,13 @@ export function buildMidiExercise(
   const emitPass = (pass: number, phase: 'listen' | 'sing') => {
     const passStart = tCursor;
     for (const bar of regionBars) {
-      const beatTimes = bar.beatTimes ?? [];
+      const isPickupBar = pickup !== null && bar.barNumber === 1;
+      const beatTimes = isPickupBar ? pickup.realBeatTimes : (bar.beatTimes ?? []);
       for (let bi = 0; bi < beatTimes.length; bi++) {
         const beatTime = beatTimes[bi]!;
         metroClicks.push({
           t: passStart + (beatTime - sliced.regionStart) / speedFactor,
-          accent: bi === 0,
+          accent: isPickupBar ? false : bi === 0,
         });
       }
     }

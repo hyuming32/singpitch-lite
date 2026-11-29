@@ -11,7 +11,11 @@ import {
   type MidiNote,
   type MidiTrack,
 } from './midi';
-import { computeMidiBars, type MidiBarInfo } from './midiExercise';
+import {
+  computeMidiBars,
+  computeMidiCountIn,
+  type MidiBarInfo,
+} from './midiExercise';
 import { midiToHz } from './notes';
 
 export type SynthTimbre = 'piano' | 'organ' | 'strings' | 'bass' | 'guitar';
@@ -576,8 +580,12 @@ export function buildMidiMixLayers(
   const firstBar = bars[sBar - 1]!;
   const lastBar = bars[eBar - 1]!;
   const regionDur = Math.max(0.05, lastBar.end - firstBar.start);
-  const beatSec = 60 / (firstBar.bpm * speedFactor);
-  const countInOffset = countIn ? firstBar.beatsInBar * beatSec : 0;
+  const { offset: countInOffset } = computeMidiCountIn(
+    bars,
+    sBar,
+    speedFactor,
+    countIn,
+  );
   const passDur = regionDur / speedFactor;
   const totalPasses = (mode === 'listen-then-sing' ? 1 : 0) + repeats;
 

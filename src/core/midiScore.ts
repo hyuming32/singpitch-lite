@@ -1,5 +1,9 @@
 import type { MidiAsset, MidiNote, MidiTrack } from './midi';
-import { extractMelodyNotes, type MidiBarInfo } from './midiExercise';
+import {
+  extractMelodyNotes,
+  resolvePickupBarInfo,
+  type MidiBarInfo,
+} from './midiExercise';
 
 export type NoteDurationType =
   | 'whole'
@@ -500,6 +504,7 @@ export function buildQuantizedMidiBars(
   );
 
   const result: MidiScoreBar[] = [];
+  const pickup = resolvePickupBarInfo(bars, sBar);
   let spanIdx = 0;
   let prevNum = -1;
   let prevDen = -1;
@@ -614,6 +619,11 @@ export function buildQuantizedMidiBars(
     prevNum = grid.numerator;
     prevDen = grid.denominator;
 
+    const displayBeatTimes =
+      pickup !== null && grid.bar.barNumber === 1
+        ? pickup.realBeatTimes
+        : grid.beatTimes;
+
     result.push({
       barNumber: grid.bar.barNumber,
       startSec: (grid.bar.start - regionStartOrigSec) / speedFactor,
@@ -623,7 +633,7 @@ export function buildQuantizedMidiBars(
       timeSigChanged,
       sixteenthsInBar: grid.sixteenthsInBar,
       sixteenthsPerBeat: grid.sixteenthsPerBeat,
-      beatStartSecs: grid.beatTimes.map(
+      beatStartSecs: displayBeatTimes.map(
         (bt) => (bt - regionStartOrigSec) / speedFactor,
       ),
       events,

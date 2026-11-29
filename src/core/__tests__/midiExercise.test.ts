@@ -5,12 +5,14 @@ import {
   autoTransposeForRange,
   buildMidiExercise,
   computeMidiBars,
+  computeMidiCountIn,
   defaultBarRangeForTrack,
   extractMelodyNotes,
   sliceMelodyByBars,
   transposeKey,
   vocalStartBarForTrack,
 } from '../midiExercise';
+import { buildMidiMixLayers } from '../midiMix';
 
 function makeNote(
   start: number,
@@ -403,5 +405,236 @@ describe('弱起小節（拍號變化與多段 tempo）computeMidiBars', () => {
     expect(Math.abs(bars[1]!.start - 1.3)).toBeLessThanOrEqual(0.001);
     expect(bars[1]!.beatsInBar).toBe(4);
     expect(Math.abs(bars[2]!.start - (1.3 + 2.0))).toBeLessThanOrEqual(0.001);
+  });
+});
+
+describe('弱起小節節拍器與預備拍對齊真實拍點', () => {
+  async function loadPickupFixture(): Promise<MidiAsset> {
+    const fs = (await import(/* @vite-ignore */ ('node:' + 'fs'))) as {
+      readFileSync: (path: URL) => Uint8Array;
+    };
+    const data = fs.readFileSync(
+      new URL('../../audio/__tests__/fixtures/pickup-120-first-beat-1.3.mid', import.meta.url),
+    );
+    return parseMidi(new Uint8Array(data));
+  }
+
+  it('pickup 120/1.3（speed 100%、預備拍開）：節拍器、預備拍、旋律音、backingSegments 與樂譜拍點一致', async () => {
+    const asset = await loadPickupFixture();
+    const bars = computeMidiBars(asset);
+
+    const res = buildMidiExercise(asset, {
+      trackIndex: asset.tracks[0]!.index,
+      startBar: 1,
+      endBar: bars.length,
+      speedPercent: 100,
+      repeats: 1,
+      mode: 'follow',
+      countIn: true,
+    });
+
+    const compiled = compileExercise(res.exercise, 48000, {
+      pianoDuringSing: true,
+      beatClicks: true,
+      countInOnClickBus: true,
+      click: true,
+      bpm: res.effectiveBpm,
+    });
+    const allClicks = compiled.events
+      .filter((e): e is Extract<typeof e, { type: 'click' }> => e.type === 'click')
+      .map((e) => ({ t: e.frame / 48000, accent: e.accent }));
+
+    const expectedClicks = [
+      { t: 0.0, accent: true },
+      { t: 0.5, accent: false },
+      { t: 1.0, accent: false },
+      { t: 1.5, accent: false },
+      { t: 2.0, accent: false },
+      { t: 2.5, accent: false },
+      { t: 3.0, accent: true },
+      { t: 3.5, accent: false },
+      { t: 4.0, accent: false },
+      { t: 4.5, accent: false },
+      { t: 5.0, accent: true },
+    ];
+    for (let i = 0; i < expectedClicks.length; i++) {
+      expect(Math.abs(allClicks[i]!.t - expectedClicks[i]!.t)).toBeLessThanOrEqual(0.001);
+      expect(allClicks[i]!.accent).toBe(expectedClicks[i]!.accent);
+    }
+
+    expect(Math.abs(res.exercise.notes[0]!.start - 3.0)).toBeLessThanOrEqual(0.001);
+
+    const mix = buildMidiMixLayers(asset, {
+      trackRoles: { [asset.tracks[0]!.index]: 'vocal' },
+      startBar: 1,
+      endBar: bars.length,
+      speedPercent: 100,
+      repeats: 1,
+      mode: 'follow',
+      countIn: true,
+    });
+    expect(mix.backingSegments).toHaveLength(1);
+    expect(Math.abs(mix.backingSegments[0]!.start - 1.7)).toBeLessThanOrEqual(0.001);
+    expect(mix.backingSegments[0]!.songStart).toBe(0);
+    // 伴奏內歌曲拍點 0.3、0.8、1.3 落在播放 2.0、2.5、3.0
+    for (const songBeat of [0.3, 0.8, 1.3]) {
+      const playSec = mix.backingSegments[0]!.start + (songBeat - mix.backingSegments[0]!.songStart);
+      expect(Math.abs(playSec - (1.7 + songBeat))).toBeLessThanOrEqual(0.001);
+    }
+
+    // 畫面上弱起小節依拍刻度也使用真實拍點
+    expect(res.scoreBars[0]!.beatStartSecs).toHaveLength(2);
+    expect(Math.abs(res.scoreBars[0]!.beatStartSecs[0]! - 0.3)).toBeLessThanOrEqual(0.001);
+    expect(Math.abs(res.scoreBars[0]!.beatStartSecs[1]! - 0.8)).toBeLessThanOrEqual(0.001);
+  });
+
+  it('pickup 120/1.3（speed 50%、預備拍開）：所有時間 ×2', async () => {
+    const asset = await loadPickupFixture();
+    const bars = computeMidiBars(asset);
+
+    const res = buildMidiExercise(asset, {
+      trackIndex: asset.tracks[0]!.index,
+      startBar: 1,
+      endBar: bars.length,
+      speedPercent: 50,
+      repeats: 1,
+      mode: 'follow',
+      countIn: true,
+    });
+
+    const expectedClicks = [
+      { t: 0.0, accent: true },
+      { t: 1.0, accent: false },
+      { t: 2.0, accent: false },
+      { t: 3.0, accent: false },
+    ];
+    expect(res.exercise.clicks).toHaveLength(4);
+    for (let i = 0; i < expectedClicks.length; i++) {
+      expect(Math.abs(res.exercise.clicks[i]!.t - expectedClicks[i]!.t)).toBeLessThanOrEqual(0.001);
+      expect(res.exercise.clicks[i]!.accent).toBe(expectedClicks[i]!.accent);
+    }
+
+    const expectedMetro = [
+      { t: 4.0, accent: false },
+      { t: 5.0, accent: false },
+      { t: 6.0, accent: true },
+      { t: 7.0, accent: false },
+      { t: 8.0, accent: false },
+      { t: 9.0, accent: false },
+      { t: 10.0, accent: true },
+    ];
+    for (let i = 0; i < expectedMetro.length; i++) {
+      expect(Math.abs(res.exercise.metroClicks![i]!.t - expectedMetro[i]!.t)).toBeLessThanOrEqual(0.001);
+      expect(res.exercise.metroClicks![i]!.accent).toBe(expectedMetro[i]!.accent);
+    }
+    expect(Math.abs(res.exercise.notes[0]!.start - 6.0)).toBeLessThanOrEqual(0.001);
+
+    const mix = buildMidiMixLayers(asset, {
+      trackRoles: { [asset.tracks[0]!.index]: 'vocal' },
+      startBar: 1,
+      endBar: bars.length,
+      speedPercent: 50,
+      repeats: 1,
+      mode: 'follow',
+      countIn: true,
+    });
+    expect(Math.abs(mix.backingSegments[0]!.start - 3.4)).toBeLessThanOrEqual(0.001);
+  });
+
+  it('pickup 120/1.3（預備拍關）：節拍器從 0.3、0.8、1.3★ 開始，不再出現 0.0 / 0.433 / 0.867', async () => {
+    const asset = await loadPickupFixture();
+    const bars = computeMidiBars(asset);
+
+    const res = buildMidiExercise(asset, {
+      trackIndex: asset.tracks[0]!.index,
+      startBar: 1,
+      endBar: bars.length,
+      speedPercent: 100,
+      repeats: 1,
+      mode: 'follow',
+      countIn: false,
+    });
+
+    expect(res.exercise.clicks).toEqual([]);
+    const metro = res.exercise.metroClicks!;
+    expect(Math.abs(metro[0]!.t - 0.3)).toBeLessThanOrEqual(0.001);
+    expect(metro[0]!.accent).toBe(false);
+    expect(Math.abs(metro[1]!.t - 0.8)).toBeLessThanOrEqual(0.001);
+    expect(metro[1]!.accent).toBe(false);
+    expect(Math.abs(metro[2]!.t - 1.3)).toBeLessThanOrEqual(0.001);
+    expect(metro[2]!.accent).toBe(true);
+    expect(Math.abs(metro[3]!.t - 1.8)).toBeLessThanOrEqual(0.001);
+  });
+
+  it('pickup 120/1.3（repeats 2）：第二遍的弱起小節節拍器也對齊真實拍點', async () => {
+    const asset = await loadPickupFixture();
+    const bars = computeMidiBars(asset);
+
+    const res = buildMidiExercise(asset, {
+      trackIndex: asset.tracks[0]!.index,
+      startBar: 1,
+      endBar: bars.length,
+      speedPercent: 100,
+      repeats: 2,
+      mode: 'follow',
+      countIn: true,
+    });
+
+    const pass2Start = res.exercise.passWindows![1]!.start;
+    const pass2Metro = res.exercise.metroClicks!.filter((c) => c.t >= pass2Start - 0.001);
+    expect(Math.abs(pass2Metro[0]!.t - (pass2Start + 0.3))).toBeLessThanOrEqual(0.001);
+    expect(pass2Metro[0]!.accent).toBe(false);
+    expect(Math.abs(pass2Metro[1]!.t - (pass2Start + 0.8))).toBeLessThanOrEqual(0.001);
+    expect(pass2Metro[1]!.accent).toBe(false);
+    expect(Math.abs(pass2Metro[2]!.t - (pass2Start + 1.3))).toBeLessThanOrEqual(0.001);
+    expect(pass2Metro[2]!.accent).toBe(true);
+  });
+
+  it('pickup 120/1.3 從第 3 小節開始 A–B：維持原本預備拍與節拍器行為', async () => {
+    const asset = await loadPickupFixture();
+    const bars = computeMidiBars(asset);
+
+    const countInInfo = computeMidiCountIn(bars, 3, 1, true);
+    expect(countInInfo.clicks).toHaveLength(4);
+    expect(Math.abs(countInInfo.offset - 2.0)).toBeLessThanOrEqual(0.001);
+
+    const res = buildMidiExercise(asset, {
+      trackIndex: asset.tracks[0]!.index,
+      startBar: 3,
+      endBar: bars.length,
+      speedPercent: 100,
+      repeats: 1,
+      mode: 'follow',
+      countIn: true,
+    });
+    expect(Math.abs(res.exercise.keys[0]!.start - 2.0)).toBeLessThanOrEqual(0.001);
+    expect(Math.abs(res.exercise.metroClicks![0]!.t - 2.0)).toBeLessThanOrEqual(0.001);
+    expect(res.exercise.metroClicks![0]!.accent).toBe(true);
+  });
+
+  it('phase 0.4 的弱起 MIDI（1/4、0.4s，之後 4/4、120 BPM）：弱起小節內無節拍器、預備拍後下一拍為 0.4 秒重拍', () => {
+    const midiBytes = buildPickupMidi(1, 0.4, 0.5);
+    const asset = parseMidi(midiBytes);
+    const bars = computeMidiBars(asset);
+
+    const res = buildMidiExercise(asset, {
+      trackIndex: asset.tracks[0]!.index,
+      startBar: 1,
+      endBar: bars.length,
+      speedPercent: 100,
+      repeats: 1,
+      mode: 'follow',
+      countIn: true,
+    });
+
+    // 預備拍 4 拍 × 0.5s：0.0★, 0.5, 1.0, 1.5；countInOffset = 2.0 - 0.4 = 1.6
+    expect(res.exercise.clicks).toHaveLength(4);
+    expect(Math.abs(res.exercise.clicks[3]!.t - 1.5)).toBeLessThanOrEqual(0.001);
+    expect(Math.abs(res.exercise.keys[0]!.start - 1.6)).toBeLessThanOrEqual(0.001);
+
+    // 弱起小節內沒有節拍器；第一拍就是第 2 小節重拍 1.6 + 0.4 = 2.0★
+    expect(Math.abs(res.exercise.metroClicks![0]!.t - 2.0)).toBeLessThanOrEqual(0.001);
+    expect(res.exercise.metroClicks![0]!.accent).toBe(true);
+    expect(res.scoreBars[0]!.beatStartSecs).toEqual([]);
   });
 });

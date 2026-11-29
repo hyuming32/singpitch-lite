@@ -565,7 +565,7 @@ export function buildMidiMixLayers(
     Math.min(12, Math.round(opts.transposeSemitones ?? 0)),
   );
   const speedPercent = Math.max(
-    50,
+    25,
     Math.min(150, sanitizeSpeedValue(opts.speedPercent)),
   );
   const speedFactor = speedPercent / 100;

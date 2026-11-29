@@ -481,7 +481,7 @@ export function buildQuantizedMidiBars(
   const displayTranspose = Math.round(opts.displayTranspose ?? 0);
   const pitchShift = transposeSemitones + displayTranspose;
   const speedPercent = Math.max(
-    50,
+    25,
     Math.min(150, sanitizeSpeedValue(opts.speedPercent)),
   );
   const speedFactor = speedPercent / 100;

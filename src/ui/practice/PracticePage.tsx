@@ -1233,7 +1233,7 @@ export function PracticePage({
       return;
     }
     const speedFactor =
-      Math.max(50, Math.min(150, buildMidiSource.songSettings.speedPercent)) /
+      Math.max(25, Math.min(150, buildMidiSource.songSettings.speedPercent)) /
       100;
     const transpose = Math.max(
       -12,
@@ -1763,7 +1763,7 @@ export function PracticePage({
     const prevBpm = midiBuild.res.effectiveBpm;
     const baseBpm = midiBuild.res.baseBpm;
     // 速度以 BPM 0.1 精度換算回百分比（與音階練唱相同：±1 BPM、可輸入小數）
-    const clampedSpeed = Math.max(50, Math.min(150, nextSpeedRaw));
+    const clampedSpeed = Math.max(25, Math.min(150, nextSpeedRaw));
     const nextBpm = Math.round(baseBpm * (clampedSpeed / 100) * 10) / 10;
     if (nextBpm === prevBpm) return;
     const nextSpeed = Math.round((nextBpm / baseBpm) * 100 * 10000) / 10000;

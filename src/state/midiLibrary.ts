@@ -484,7 +484,7 @@ export function sanitizeMidiSongSettings(raw: unknown): MidiSongSettings | null 
     startBar,
     endBar,
     transposeSemitones: Math.max(-12, Math.min(12, transposeRaw)),
-    speedPercent: Math.max(50, Math.min(150, speedRaw)),
+    speedPercent: Math.max(25, Math.min(150, speedRaw)),
     manualKey: sanitizeKey(obj.manualKey),
     ...(trackRoles ? { trackRoles } : {}),
     ...(mixer ? { mixer } : {}),

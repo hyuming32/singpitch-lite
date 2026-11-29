@@ -58,7 +58,14 @@ export function useBpmEdit({
   const commit = () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    const parsed = parseBpmInput(draft);
+    const parsed = parseBpmInput(inputRef.current?.value ?? draft);
+    if (
+      typeof document !== 'undefined' &&
+      inputRef.current &&
+      document.activeElement === inputRef.current
+    ) {
+      inputRef.current.blur();
+    }
     setEditing(false);
     onEditingChangeRef.current?.(false);
     if (parsed !== null && parsed !== bpm) {
@@ -75,6 +82,39 @@ export function useBpmEdit({
     setEditing(false);
     onEditingChangeRef.current?.(false);
   };
+
+  const commitRef = useRef<() => void>(() => {});
+  commitRef.current = commit;
+
+  // iOS：鍵盤上的 ✓／收鍵盤鍵、點輸入框以外的空白處，常常只把鍵盤收起來，
+  // 輸入框不會 blur，速度就不會套用。編輯中監看這兩種情況，主動套用。
+  useEffect(() => {
+    if (!editing) return;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    let minH = vv ? vv.height : 0;
+    let keyboardSeen = false;
+    const onVvResize = () => {
+      if (!vv) return;
+      if (vv.height < minH) minH = vv.height;
+      const fullH = window.innerHeight;
+      if (fullH - vv.height > 120) keyboardSeen = true;
+      // 鍵盤出現過，而且現在高度回升（鍵盤收起）→ 套用
+      if (keyboardSeen && vv.height - minH > 120) {
+        commitRef.current();
+      }
+    };
+    const onPointerDownOutside = (e: PointerEvent) => {
+      const el = inputRef.current;
+      if (el && e.target instanceof Node && el.contains(e.target)) return;
+      commitRef.current();
+    };
+    vv?.addEventListener('resize', onVvResize);
+    document.addEventListener('pointerdown', onPointerDownOutside, true);
+    return () => {
+      vv?.removeEventListener('resize', onVvResize);
+      document.removeEventListener('pointerdown', onPointerDownOutside, true);
+    };
+  }, [editing]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setDraft(filterBpmInputChars(e.target.value));

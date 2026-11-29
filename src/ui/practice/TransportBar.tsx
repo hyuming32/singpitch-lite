@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type React from 'react';
 import type { SungOctaveShift } from '../../state/midiLibrary';
 import {
   BPM_MAX,
@@ -272,9 +273,22 @@ export function TransportBar({
     }
   }
 
-  function releaseBpmPress() {
+  function releaseBpmPress(e: React.PointerEvent) {
+    // 觸控改在 touchend 開輸入框（可擋掉 iOS 放手後補發的滑鼠點擊）
+    if (e.pointerType === 'touch') return;
     cancelBpmLongPress();
     if (bpmLongPressedRef.current) {
+      bpmLongPressedRef.current = false;
+      setBpmArmed(false);
+      bpmEdit.startEdit();
+    }
+  }
+
+  function releaseBpmTouch(e: React.TouchEvent) {
+    cancelBpmLongPress();
+    if (bpmLongPressedRef.current) {
+      e.preventDefault();
+      bpmLongPressedRef.current = false;
       setBpmArmed(false);
       bpmEdit.startEdit();
     }
@@ -417,7 +431,10 @@ export function TransportBar({
             onContextMenu={(e) => e.preventDefault()}
             onPointerDown={startBpmLongPress}
             onPointerUp={releaseBpmPress}
-            onPointerLeave={abortBpmPress}
+            onTouchEnd={releaseBpmTouch}
+            onPointerLeave={(e) => {
+              if (e.pointerType !== 'touch') abortBpmPress();
+            }}
             onPointerCancel={abortBpmPress}
             onClick={() => {
               if (bpmLongPressedRef.current) {

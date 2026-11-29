@@ -62,7 +62,6 @@ const CADENCE_OPTIONS: { value: CadenceMode; label: string }[] = [
   { value: 'off', label: '關閉' },
   { value: 'direct', label: '直接升' },
   { value: 'leading', label: '5/7 導音' },
-  { value: 'single', label: '單和弦快切' },
 ];
 
 /** 計算試聽時是否啟用和弦墊底：僅在提示和弦關閉時依 settings.pad 決定 */

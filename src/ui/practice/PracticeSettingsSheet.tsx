@@ -39,6 +39,8 @@ interface PracticeSettingsSheetProps {
   onEnsureMicForCalibration: () => Promise<boolean>;
   getDiagnostics: () => PracticeDiagnosticsSnapshot;
   onClose: () => void;
+  /** 音階練習才顯示「提示和弦」（MIDI 練唱沒有換調和弦） */
+  showCadence?: boolean;
 }
 
 const DB_MIN = -80;
@@ -98,6 +100,7 @@ export function PracticeSettingsSheet({
   onEnsureMicForCalibration,
   getDiagnostics,
   onClose,
+  showCadence = false,
 }: PracticeSettingsSheetProps) {
   const [calibMsg, setCalibMsg] = useState<{
     text: string;
@@ -291,6 +294,31 @@ export function PracticeSettingsSheet({
               ))}
             </div>
           </div>
+
+          {/* 1.2 換調提示和弦（音階練習） */}
+          {showCadence && (
+            <div className="setting-row">
+              <span className="setting-label">提示和弦</span>
+              <div className="segmented-group">
+                {(
+                  [
+                    { value: 'off', label: '關閉' },
+                    { value: 'direct', label: '直接升' },
+                    { value: 'leading', label: '5/7 導音' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`seg-btn ${settings.cadence === opt.value ? 'is-active' : ''}`}
+                    onClick={() => onUpdateSettings({ cadence: opt.value })}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* 1.5 影子空拍長度 */}
           <div className="setting-row">

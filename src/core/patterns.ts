@@ -594,13 +594,21 @@ export const BUILTIN_PATTERNS: readonly PatternDef[] = [
   },
   // 暖聲練習曲（有節奏、有換氣的完整句子）
   {
+    id: 'etude-five-note-eighths',
+    name: '五音上下（8 分音符）',
+    category: '暖聲練習曲',
+    jianpu: '1_ 2_ 3_ 4_ 5 0 | 5_ 4_ 3_ 2_ 1 0',
+    chords: 'I V I I',
+    tip: '兩個 8 分音符一拍，唱到 Sol 停一拍吸氣再下來；換調時「舊調和弦、空、新調和弦、空」，下一拍開唱。',
+  },
+  {
     id: 'etude-scale-triplets-44',
     name: '音階三音組（4/4 換氣）',
     category: '暖聲練習曲',
     jianpu:
       "1_ 2_ 1 v 2_ 3_ 2 v | 3_ 4_ 3 v 4_ 5_ 4 v | 5_ 6_ 5 v 6_ 7_ 6 v | 7_ 1'_ 7 v 1' v 0 | 1'_ 7_ 1' v 7_ 6_ 7 v | 6_ 5_ 6 v 5_ 4_ 5 v | 4_ 3_ 4 v 3_ 2_ 3 v | 2_ 1_ 2 v 1 v 0",
     chords: 'I IV I I I IV V I',
-    tip: '每組「短短長」後面都有換氣記號’：四分音符唱短一點，偷半拍吸氣，下一組準時進來。',
+    tip: '每組「短短長」後面都有換氣記號（簡譜 ∨、五線譜 ’）：四分音符唱短一點，偷半拍吸氣，下一組準時進來。',
   },
   {
     id: 'etude-scale-triplets-68',

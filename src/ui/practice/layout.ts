@@ -9,6 +9,7 @@ import {
 } from '../../core/staff';
 import { glyphScale } from '../Glyph';
 import { fClef, gClef } from '../musicGlyphs';
+import type { MidiBeamGroup } from './midiLayout';
 
 export interface PassWindow {
   keyIndex: number;
@@ -63,6 +64,8 @@ export interface NoteGlyph {
   jianpuUnderlines?: 0 | 1 | 2;
   jianpuDot?: boolean;
   jianpuSymbol?: '–';
+  /** 音階練習換氣記號 ’ 的 x 位置（只有寫了 v 的音才有） */
+  breathX?: number;
 }
 
 export interface StaffVerticalMetrics {
@@ -291,7 +294,7 @@ export function noteGlyphs(
     ? allWinNotes.slice(noteRange[0], noteRange[1])
     : allWinNotes;
 
-  return winNotes.map((n) => {
+  const noteGlyphList = winNotes.map((n) => {
     const x = timeToX(n.start, win.start, win.end, left, right);
     const sp = staffPosition(n.midi, key, clef);
     const endPosition =
@@ -312,8 +315,49 @@ export function noteGlyphs(
       ...(n.endMidi !== undefined ? { endMidi: n.endMidi } : {}),
       ...(n.silent ? { silent: true } : {}),
       ...scaleDurationGlyph(n.beats),
+      ...(n.breathAfter
+        ? {
+            breathX:
+              timeToX(n.start + n.dur, win.start, win.end, left, right) +
+              lineSpacing * 0.35,
+          }
+        : {}),
     };
   });
+
+  // 樂句化音階練習：把這一行時間範圍內的休止符插進來（照原譜顯示）
+  const restGlyphs: NoteGlyph[] = (ex.rests ?? [])
+    .filter(
+      (r) =>
+        r.keyIndex === win.keyIndex &&
+        r.start >= win.start - 1e-6 &&
+        r.start < win.end - 1e-6,
+    )
+    .map((r) => ({
+      // 整小節休止符照譜面習慣放在小節正中間
+      x: timeToX(
+        scaleDurationGlyph(r.beats).durationType === 'whole'
+          ? r.start + r.dur / 2
+          : r.start,
+        win.start,
+        win.end,
+        left,
+        right,
+      ),
+      position: 4,
+      accidental: '' as JianpuAccidental,
+      ledgerLines: [],
+      stemUp: false,
+      midi: noteGlyphList[0]?.midi ?? 60,
+      start: r.start,
+      dur: r.dur,
+      isRest: true,
+      ...scaleDurationGlyph(r.beats),
+    }));
+  if (restGlyphs.length === 0) {
+    return noteGlyphList;
+  }
+  return [...noteGlyphList, ...restGlyphs].sort((a, b) => a.start - b.start);
 }
 
 /** 樂句化音階練習：依譜面時值給五線譜音符種類與簡譜減時線（舊版一音一拍不加） */
@@ -507,6 +551,149 @@ function buildPreviewLabel(
 }
 
 /**
+ * 樂句化音階練習：把「理想拆行音符索引」移到最近的小節線上，
+ * 讓長圖案拆兩三行時每行都從小節開頭起算。沒有小節資訊時原樣回傳。
+ */
+function snapSplitIndexToBar(
+  ex: Exercise,
+  w: Pick<PassWindow, 'start' | 'end'>,
+  winNotes: readonly NoteEvent[],
+  idealIdx: number,
+  minIdx: number,
+  maxIdx: number,
+): number {
+  if (!ex.barTimes || ex.barTimes.length === 0 || maxIdx <= minIdx) {
+    return idealIdx;
+  }
+  let best = idealIdx;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const t of ex.barTimes) {
+    if (t <= w.start + 1e-6 || t >= w.end - 1e-6) {
+      continue;
+    }
+    const idx = winNotes.findIndex((n) => n.start >= t - 1e-6);
+    if (idx < minIdx || idx > maxIdx) {
+      continue;
+    }
+    const dist = Math.abs(idx - idealIdx);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = idx;
+    }
+  }
+  return best;
+}
+
+/**
+ * 樂句化音階練習：同一拍內連續的 8／16 分音符連成符槓（照原譜，4/4 兩個一組、6/8 三個一組）。
+ * 會直接改 glyphs 的 stemUp／beamed／beamGroupId。
+ */
+export function buildScaleBeamGroups(
+  glyphs: NoteGlyph[],
+  beatSec: number,
+): MidiBeamGroup[] {
+  const groups: MidiBeamGroup[] = [];
+  if (!(beatSec > 0)) {
+    return groups;
+  }
+  const beamable = (g: NoteGlyph) =>
+    !g.silent &&
+    !g.isRest &&
+    (g.durationType === 'eighth' || g.durationType === 'sixteenth');
+  const beatOf = (g: NoteGlyph) => Math.floor(g.start / beatSec + 1e-6);
+  let i = 0;
+  while (i < glyphs.length) {
+    const g = glyphs[i]!;
+    if (!beamable(g)) {
+      i++;
+      continue;
+    }
+    const run = [i];
+    let j = i + 1;
+    while (j < glyphs.length && beamable(glyphs[j]!) && beatOf(glyphs[j]!) === beatOf(g)) {
+      run.push(j);
+      j++;
+    }
+    if (run.length >= 2) {
+      let far = 0;
+      for (const idx of run) {
+        const d = glyphs[idx]!.position - 4;
+        if (Math.abs(d) > Math.abs(far) || (Math.abs(d) === Math.abs(far) && d > far)) {
+          far = d;
+        }
+      }
+      const stemUp = far < 0;
+      let extremePosition = glyphs[run[0]!]!.position;
+      for (const idx of run) {
+        const pos = glyphs[idx]!.position;
+        extremePosition = stemUp
+          ? Math.max(extremePosition, pos)
+          : Math.min(extremePosition, pos);
+      }
+      const groupId = groups.length;
+      groups.push({
+        stemUp,
+        extremePosition,
+        notes: run.map((idx) => {
+          const item = glyphs[idx]!;
+          item.stemUp = stemUp;
+          item.beamed = true;
+          item.beamGroupId = groupId;
+          return {
+            glyphIndex: idx,
+            x: item.x,
+            position: item.position,
+            durationType: item.durationType ?? 'eighth',
+          };
+        }),
+      });
+    }
+    i = j;
+  }
+  return groups;
+}
+
+export interface ScaleBarline {
+  x: number;
+  /** 這一遍的結尾（畫在行尾） */
+  isEnd: boolean;
+}
+
+/** 樂句化音階練習：這一行要畫的小節線 x 位置（畫在下一小節第一個音的前面一點） */
+export function scaleBarlines(
+  ex: Exercise,
+  line: Pick<PassWindow, 'start' | 'end'>,
+  glyphs: readonly Pick<NoteGlyph, 'x' | 'start'>[],
+  left: number,
+  right: number,
+  lineSpacing: number,
+): ScaleBarline[] {
+  if (!ex.barTimes || ex.barTimes.length === 0) {
+    return [];
+  }
+  const out: ScaleBarline[] = [];
+  for (const t of ex.barTimes) {
+    if (t <= line.start + 1e-6 || t > line.end + 1e-6) {
+      continue;
+    }
+    if (Math.abs(t - line.end) < 1e-6) {
+      out.push({ x: right, isEnd: true });
+      continue;
+    }
+    const baseX = timeToX(t, line.start, line.end, left, right);
+    let prevX = left;
+    for (const g of glyphs) {
+      if (g.start < t - 1e-6) {
+        prevX = g.x;
+      }
+    }
+    const gap = Math.max(0, baseX - prevX);
+    out.push({ x: baseX - Math.min(lineSpacing * 1.1, gap * 0.45), isEnd: false });
+  }
+  return out;
+}
+
+/**
  * 規劃樂譜要顯示的 1 或 2 行內容（翻頁式交替，不整片滾動）：
  * - 單行空間：只回傳目前這一遍
  * - 雙行空間：
@@ -551,7 +738,14 @@ export function scoreLines(
     const winNotes = notesForWindow(ex, w);
     const shadowProp = w.isShadow ? { isShadow: true } : {};
     if (winNotes.length > LONG_PASS_NOTE_THRESHOLD) {
-      const mid = Math.ceil(winNotes.length / 2);
+      const mid = snapSplitIndexToBar(
+        ex,
+        w,
+        winNotes,
+        Math.ceil(winNotes.length / 2),
+        1,
+        winNotes.length - 1,
+      );
       const splitTime = Math.max(w.start + 0.005, winNotes[mid]!.start);
       segments.push({
         keyIndex: w.keyIndex,
@@ -672,6 +866,26 @@ function buildSegmentsForPass(
   const winNotes = notesForWindow(ex, w);
   const shadowProp = w.isShadow ? { isShadow: true } : {};
   const counts = splitNotesIntoPortraitLines(winNotes.length);
+  if (ex.barTimes && counts.length > 1) {
+    // 拆行點對齊小節線
+    let acc = 0;
+    let prevIdx = 0;
+    for (let i = 0; i < counts.length - 1; i++) {
+      acc += counts[i]!;
+      const remainingLines = counts.length - 1 - i;
+      const idx = snapSplitIndexToBar(
+        ex,
+        w,
+        winNotes,
+        acc,
+        prevIdx + 1,
+        winNotes.length - remainingLines,
+      );
+      counts[i] = idx - prevIdx;
+      prevIdx = idx;
+    }
+    counts[counts.length - 1] = winNotes.length - prevIdx;
+  }
   if (counts.length === 0) {
     return [
       {

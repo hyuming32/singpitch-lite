@@ -128,7 +128,7 @@ export const DEFAULT_SETTINGS: PracticeSettings = {
   shadowGapMultiplier: 1,
   pianoDuringSing: true,
   pad: true,
-  cadence: 'leading',
+  cadence: 'direct',
   countIn: true,
   metronome: true,
   jianpuMode: 'fixed',
@@ -254,10 +254,13 @@ function sanitizeCadence(value: unknown): CadenceMode {
   if (
     value === 'off' ||
     value === 'direct' ||
-    value === 'leading' ||
-    value === 'single'
+    value === 'leading'
   ) {
     return value;
+  }
+  // 「單和弦快切」已取消（2026-11-30），舊設定改成直接升
+  if (value === 'single') {
+    return 'direct';
   }
   if (value === 'double' || value === true) {
     return 'leading';

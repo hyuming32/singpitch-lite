@@ -56,7 +56,7 @@ export function JianpuLine({ tokens, className = '' }: JianpuLineProps) {
             {tok.glideToNext && <span className="jianpu-glide">~</span>}
             {tok.breathAfter && (
               <span className="jianpu-breath" aria-label="換氣">
-                ’
+                ∨
               </span>
             )}
             {tok.barAfter && idx < tokens.length - 1 && (

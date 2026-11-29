@@ -15,10 +15,12 @@ import {
   timeToX,
   type NoteGlyph,
   type PassWindow,
+  type ScaleBarline,
   type StaffVerticalMetrics,
 } from './layout';
 import {
   midiLineTimeToX,
+  type MidiBeamGroup,
   type MidiLineRenderData,
 } from './midiLayout';
 
@@ -51,6 +53,10 @@ interface StaffViewProps {
   isTablet: boolean;
   /** MIDI 樂譜專屬繪製資料（含小節線、拍號、拍點刻度、符槓與小節號） */
   midiData?: MidiLineRenderData;
+  /** 樂句化音階練習的小節線（照原譜畫；MIDI 譜不用） */
+  scaleBarlines?: readonly ScaleBarline[];
+  /** 樂句化音階練習的 8 分音符符槓（同一拍連在一起） */
+  scaleBeamGroups?: readonly MidiBeamGroup[];
   /** 目前播放秒數（供拍點高亮使用） */
   sec?: number;
   /** 若選了含前奏的區間且第一音距開頭 > 1 小節，顯示「再 N 小節開唱」 */
@@ -87,6 +93,8 @@ export function StaffView({
   shadowResults,
   isTablet,
   midiData,
+  scaleBarlines,
+  scaleBeamGroups,
   sec,
   introCountdownBars,
   isCurrentLine = true,
@@ -174,16 +182,17 @@ export function StaffView({
     return -1;
   }, [midiData, isCurrentLine, sec, win]);
 
+  const beamGroups: readonly MidiBeamGroup[] =
+    midiData?.beamGroups ?? scaleBeamGroups ?? [];
   const beamYByGroup = useMemo(() => {
-    if (!midiData) return new Map<number, number>();
     const map = new Map<number, number>();
-    midiData.beamGroups.forEach((bg, idx) => {
+    beamGroups.forEach((bg, idx) => {
       const extY = yForPos(bg.extremePosition);
       map.set(idx, bg.stemUp ? extY - stemLen : extY + stemLen);
     });
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [midiData, baseY, stepY, stemLen]);
+  }, [beamGroups, baseY, stepY, stemLen]);
 
   return (
     <svg
@@ -400,6 +409,40 @@ export function StaffView({
         </g>
       ))}
 
+      {/* 音階練習小節線（照原譜） */}
+      {!midiData &&
+        scaleBarlines?.map((bl, idx) => (
+          <line
+            key={`sbl-${idx}`}
+            className={`staff-barline is-scale ${bl.isEnd ? 'is-end' : ''}`}
+            x1={bl.x}
+            y1={yForPos(8)}
+            x2={bl.x}
+            y2={yForPos(0)}
+            stroke="#2c2c2a"
+            strokeWidth={1.4}
+          />
+        ))}
+
+      {/* 換氣記號 ’（照原譜畫在五線譜上方） */}
+      {!midiData &&
+        glyphs.map((g, idx) =>
+          g.breathX !== undefined ? (
+            <text
+              key={`breath-${idx}`}
+              className="staff-breath-mark"
+              x={g.breathX}
+              y={yForPos(10)}
+              textAnchor="middle"
+              fontSize={Math.max(12, 2.2 * lineSpacing)}
+              fontWeight="700"
+              fill="#2c2c2a"
+            >
+              ’
+            </text>
+          ) : null,
+        )}
+
       {/* MIDI 小節線與小節號 */}
       {midiData && (
         <text
@@ -570,7 +613,7 @@ export function StaffView({
       })}
 
       {/* MIDI 同拍 8/16 分音符符槓（beam） */}
-      {midiData?.beamGroups.map((bg, groupIdx) => {
+      {beamGroups.map((bg, groupIdx) => {
         const beamY = beamYByGroup.get(groupIdx);
         if (beamY === undefined || bg.notes.length < 2) return null;
         const firstNote = bg.notes[0]!;

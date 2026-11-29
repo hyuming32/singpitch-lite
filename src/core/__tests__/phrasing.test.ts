@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildExercise } from '../exercise';
+import { buildExercise, splitRestByBar } from '../exercise';
 import { BUILTIN_PATTERNS, meterInfo, parseJianpu } from '../patterns';
 
 const find = (id: string) => BUILTIN_PATTERNS.find((p) => p.id === id)!;
@@ -64,6 +64,41 @@ describe('樂句化節奏', () => {
     }
   });
 
+  it('換調小節：舊 I、空、新 I、空，下一拍開唱；第一個調的和弦小節兼預備拍', () => {
+    const ex = buildExercise(find('etude-five-note-eighths'), {
+      ...base,
+      cadence: 'direct',
+      countInBeats: 4,
+      tonicList: [60, 61],
+    });
+    const cad = ex.chords.filter((c) => c.role === 'cadence');
+    expect(cad.map((c) => [c.start, c.dur, c.name])).toEqual([
+      [0, 1, 'C'],
+      [2, 1, 'C'],
+      [12, 1, 'C'],
+      [14, 1, 'D♭'],
+    ]);
+    expect(ex.keys.map((k) => k.notesStart)).toEqual([4, 16]);
+    expect(ex.clicks.map((c) => c.accent)).toEqual([true, false, false, false]);
+  });
+
+  it('5/7 導音：舊 I、空、新調 V/7、空', () => {
+    const ex = buildExercise(find('etude-five-note-eighths'), {
+      ...base,
+      cadence: 'leading',
+      countInBeats: 4,
+      tonicList: [60, 62],
+    });
+    const cad = ex.chords.filter((c) => c.role === 'cadence');
+    expect(cad.map((c) => [c.start, c.roman])).toEqual([
+      [0, 'I'],
+      [2, 'V/7'],
+      [12, 'I'],
+      [14, 'V/7'],
+    ]);
+    expect(cad[3]!.midis).toEqual(cad[1]!.midis!.map((m) => m + 2));
+  });
+
   it('換氣記號讓前一個四分音符唱短半拍', () => {
     const ex = buildExercise(find('etude-scale-triplets-44'), { ...base, cadence: 'off', countInBeats: 0 });
     expect(ex.notes[2]!.dur).toBeCloseTo(0.5);
@@ -82,6 +117,23 @@ describe('樂句化節奏', () => {
         expect(() => buildExercise(p, { ...base, mode, startTonic: 55 })).not.toThrow();
       }
     }
+  });
+
+  it('休止符照小節拆開：句尾換氣拍、二分休止、整小節休止', () => {
+    const at = (id: string) =>
+      buildExercise(find(id), { ...base, cadence: 'off', countInBeats: 0, tonicList: [60] })
+        .rests!.map((r) => [r.start, r.beats]);
+    expect(at('five-tone-updown')).toEqual([[11, 1]]);
+    expect(at('etude-major-intervals')).toEqual([[14, 2], [30, 2]]);
+    expect(at('etude-scale-warmup')).toEqual([[16, 4]]);
+    expect(at('ladder-fourths')).toEqual([[7, 1], [14, 2], [23, 1]]);
+  });
+
+  it('splitRestByBar 不跨小節、二分休止只在小節前後半', () => {
+    expect(splitRestByBar(1, 3, 4)).toEqual([[1, 1], [2, 2]]);
+    expect(splitRestByBar(3, 2, 4)).toEqual([[3, 1], [0, 1]]);
+    expect(splitRestByBar(0, 4, 4)).toEqual([[0, 4]]);
+    expect(splitRestByBar(2.5, 0.5, 3)).toEqual([[2.5, 0.5]]);
   });
 
   it('未開 phrasing 時維持舊版時間表', () => {

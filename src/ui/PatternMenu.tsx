@@ -22,6 +22,11 @@ export interface CategoryInfo {
 }
 
 export const PATTERN_CATEGORIES: readonly CategoryInfo[] = [
+  {
+    id: '暖聲練習曲',
+    label: '暖聲練習曲',
+    description: '有節奏、有換氣的完整暖聲句子（∨ 是換氣，底線是 8 分音符）',
+  },
   { id: '五聲', label: '五聲', description: '適合暖聲與音準起步' },
   { id: '大調', label: '大調', description: '建立調性與音程距離感' },
   { id: '小調', label: '小調', description: '熟悉小調色彩與半音變化' },
@@ -32,11 +37,6 @@ export const PATTERN_CATEGORIES: readonly CategoryInfo[] = [
     id: '視唱階梯',
     label: '視唱階梯',
     description: '照教材順序：Sol-Mi → La → Re-Do → 五聲 → Fa → 高音 Do → Ti → 音程 → 半音，一次只加一個新東西',
-  },
-  {
-    id: '暖聲練習曲',
-    label: '暖聲練習曲',
-    description: '有節奏、有換氣的完整暖聲句子（’ 是換氣，底線是 8 分音符）',
   },
   { id: '我的', label: '我的', description: '自訂的練習' },
 ];

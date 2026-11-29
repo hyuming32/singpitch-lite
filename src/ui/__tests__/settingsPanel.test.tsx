@@ -29,13 +29,13 @@ describe('SettingsPanel', () => {
     expect(html).toContain('關閉');
     expect(html).toContain('直接升');
     expect(html).toContain('5/7 導音');
-    expect(html).toContain('單和弦快切');
+    expect(html).not.toContain('單和弦快切');
     expect(html).toContain('開始練唱');
   });
 
   it('cadence 非 off 時「和弦墊底」顯示停用並附提示文字，切回 off 時恢復可用', () => {
     const pattern = BUILTIN_PATTERNS[0]!;
-    for (const cadence of ['direct', 'leading', 'single'] as const) {
+    for (const cadence of ['direct', 'leading'] as const) {
       const html = renderToStaticMarkup(
         <AudioProvider>
           <SettingsPanel
@@ -71,7 +71,7 @@ describe('SettingsPanel', () => {
   });
 
   it('試聽時 cadence 非 off 一律不彈墊底和弦，cadence 為 off 時依 settings.pad 決定', () => {
-    for (const cadence of ['direct', 'leading', 'single'] as const) {
+    for (const cadence of ['direct', 'leading'] as const) {
       expect(resolvePreviewPad({ cadence, pad: true })).toBe(false);
       expect(resolvePreviewPad({ cadence, pad: false })).toBe(false);
     }

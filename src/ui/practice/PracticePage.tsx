@@ -122,6 +122,9 @@ import {
   rescaleTime,
   scoreLines,
   scoreLinesPortrait,
+  scaleBarlines,
+  buildScaleBeamGroups,
+  type ScaleBarline,
   staffLeftPad,
   timeToX,
   tonicLabel,
@@ -139,6 +142,7 @@ import {
   midiLineTimeToX,
   midiMeasurePageIndexAtTime,
   midiMeasureScoreLines,
+  type MidiBeamGroup,
   type MidiLineRenderData,
   type MidiMeasureScoreLine,
 } from './midiLayout';
@@ -2590,6 +2594,8 @@ export function PracticePage({
     let midiData: MidiLineRenderData | undefined;
     let introCountdownBars: number | null = null;
     let playheadX: number | null = null;
+    let scaleBars: ScaleBarline[] | undefined;
+    let scaleBeams: MidiBeamGroup[] | undefined;
 
     if (isMidiMode && 'page' in line) {
       const midiLine = line as MidiMeasureScoreLine;
@@ -2686,6 +2692,20 @@ export function PracticePage({
             line.noteRange,
           )
         : [];
+      scaleBeams =
+        exercise?.beatSec !== undefined
+          ? buildScaleBeamGroups(glyphs, exercise.beatSec)
+          : undefined;
+      scaleBars = exercise
+        ? scaleBarlines(
+            exercise,
+            line,
+            glyphs,
+            leftPad,
+            Math.max(leftPad + 1, scoreWidth - RIGHT_PAD),
+            metrics.lineSpacing,
+          )
+        : undefined;
       const showPlayhead =
         line.isCurrent &&
         sec >= line.start - 0.001 &&
@@ -2797,6 +2817,8 @@ export function PracticePage({
       shadowResults,
       lineLabel,
       midiData,
+      scaleBars,
+      scaleBeams,
       introCountdownBars,
     };
   });
@@ -3659,6 +3681,8 @@ export function PracticePage({
                   shadowResults={item.shadowResults}
                   isTablet={isTablet}
                   midiData={item.midiData}
+                  scaleBarlines={item.scaleBars}
+                  scaleBeamGroups={item.scaleBeams}
                   sec={item.line.isCurrent ? displaySec : undefined}
                   introCountdownBars={item.introCountdownBars}
                   isCurrentLine={item.line.isCurrent}
@@ -3841,6 +3865,7 @@ export function PracticePage({
         onEnsureMicForCalibration={startMic}
         getDiagnostics={getDiagnostics}
         onClose={() => setSettingsOpen(false)}
+        showCadence={!isMidiMode}
       />
     </div>
   );

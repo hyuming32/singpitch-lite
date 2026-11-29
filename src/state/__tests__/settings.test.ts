@@ -116,7 +116,7 @@ describe('settings', () => {
       mode: 'listen-then-sing',
       pianoDuringSing: false,
       pad: false,
-      cadence: 'single',
+      cadence: 'leading',
       countIn: false,
       metronome: false,
       jianpuMode: 'movable',
@@ -133,14 +133,15 @@ describe('settings', () => {
     expect(loadSettings(storage)).toEqual(custom);
   });
 
-  it('cadence 預設為 leading，且舊值 double 與 true 皆相容轉為 leading', () => {
-    expect(DEFAULT_SETTINGS.cadence).toBe('leading');
+  it('cadence 預設為 direct，舊值 double 與 true 相容轉為 leading，single 已取消改為 direct', () => {
+    expect(DEFAULT_SETTINGS.cadence).toBe('direct');
+    expect(sanitizeSettings({ cadence: 'single' }).cadence).toBe('direct');
     expect(sanitizeSettings({ cadence: 'double' }).cadence).toBe('leading');
     expect(sanitizeSettings({ cadence: true }).cadence).toBe('leading');
     expect(sanitizeSettings({ cadence: false }).cadence).toBe('off');
     expect(sanitizeSettings({ cadence: 'direct' }).cadence).toBe('direct');
     expect(sanitizeSettings({ cadence: 'leading' }).cadence).toBe('leading');
-    expect(sanitizeSettings({ cadence: 'single' }).cadence).toBe('single');
+    expect(sanitizeSettings({ cadence: 'single' }).cadence).toBe('direct');
 
     const storage = createMemoryStorage({
       [SETTINGS_STORAGE_KEY]: JSON.stringify({ cadence: 'double' }),

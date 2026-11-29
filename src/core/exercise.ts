@@ -71,6 +71,64 @@ export interface NoteEvent {
   alwaysPlay?: boolean;
   /** 譜面時值（以四分音符為 1；只有樂句化音階練習提供，用來畫 8 分音符旗與簡譜減時線） */
   beats?: number;
+  /** 此音後有換氣記號（譜上畫 ’） */
+  breathAfter?: boolean;
+}
+
+/** 樂句化音階練習的休止符（只供譜面顯示，已依小節拆成標準時值） */
+export interface RestEvent {
+  start: number;
+  dur: number;
+  /** 譜面時值（四分音符＝1） */
+  beats: number;
+  keyIndex: number;
+  pass: number;
+}
+
+/**
+ * 把一段休止拆成標準休止符（全、二分、四分、8 分、16 分），不跨小節、二分休止只放在小節前後半。
+ * posQ：在小節內的位置（四分音符），durQ：長度。回傳 [小節內位置, 長度] 陣列。
+ */
+export function splitRestByBar(
+  posQ: number,
+  durQ: number,
+  barQ: number,
+): Array<[number, number]> {
+  const EPS = 1e-6;
+  const out: Array<[number, number]> = [];
+  let p = ((posQ % barQ) + barQ) % barQ;
+  let left = durQ;
+  let guard = 0;
+  while (left > EPS && guard++ < 64) {
+    const toBarEnd = barQ - p;
+    if (p < EPS && left >= barQ - EPS) {
+      out.push([p, barQ]);
+      left -= barQ;
+      continue;
+    }
+    const sizes = [2, 1, 0.5, 0.25];
+    let piece = 0;
+    for (const size of sizes) {
+      const aligned = Math.abs(p / size - Math.round(p / size)) < EPS;
+      if (size <= left + EPS && size <= toBarEnd + EPS && aligned) {
+        if (size === 2 && barQ !== 4) {
+          continue;
+        }
+        piece = size;
+        break;
+      }
+    }
+    if (piece === 0) {
+      piece = Math.min(left, toBarEnd);
+    }
+    out.push([p, piece]);
+    left -= piece;
+    p += piece;
+    if (p >= barQ - EPS) {
+      p = 0;
+    }
+  }
+  return out;
 }
 
 export interface ChordEvent {
@@ -110,6 +168,12 @@ export interface Exercise {
   total: number;
   /** 明確指定的各遍時間視窗（供區間開頭含休止的 MIDI 練唱使用；未提供時由音符自動推算） */
   passWindows?: ExercisePassWindow[];
+  /** 樂句化音階練習的小節線時間（每小節第一拍，含 0 與結尾） */
+  barTimes?: number[];
+  /** 樂句化音階練習的休止符（照原譜顯示） */
+  rests?: RestEvent[];
+  /** 樂句化音階練習的一拍秒數（6/8 為附點四分音符；用來把 8 分音符依拍連符槓） */
+  beatSec?: number;
 }
 
 /** 將舊版或布林 cadence 設定正規化為 CadenceMode */
@@ -228,14 +292,18 @@ export function buildExercise(
 
   const keys: KeyBlock[] = [];
   const notes: NoteEvent[] = [];
+  const rests: RestEvent[] = [];
   const chords: ChordEvent[] = [];
   const clicks: ClickEvent[] = [];
 
   let tCursor = 0;
 
+  const cadenceModeEarly = resolveCadenceMode(cadence);
+  /** 樂句化且有提示和弦：和弦那一小節就當預備拍（節拍器照樣滴答答答），不另外多等一小節 */
+  const cadenceIsCountIn = phrasing && cadenceModeEarly !== 'off';
   // 預備拍（樂句化：一整小節；一小節不到 3 下時數兩小節）
   const countInClicks = phrasing
-    ? countInBeats > 0
+    ? countInBeats > 0 && !cadenceIsCountIn
       ? clicksPerBar * (clicksPerBar < 3 ? 2 : 1)
       : 0
     : countInBeats;
@@ -246,7 +314,7 @@ export function buildExercise(
     });
   }
   tCursor += countInClicks * beatSec;
-  const metroFromIndex = countInClicks;
+  let metroFromIndex = countInClicks;
 
   const isStaccato = articulation === 'staccato' || parsed.staccato;
 
@@ -260,12 +328,19 @@ export function buildExercise(
     kind: 'note' | 'demo' | 'gap';
   }
   const slots: Slot[] = [];
+  const restSpans: Array<{ offQ: number; durQ: number }> = [];
   let passQ = 0;
   let lastIsNote = false;
   for (let ei = 0; ei < parsed.events.length; ei++) {
     const ev = parsed.events[ei]!;
     const durQ = ev.beats * noteBeats;
     if (ev.semitone === null) {
+      const prevRest = restSpans[restSpans.length - 1];
+      if (prevRest && Math.abs(prevRest.offQ + prevRest.durQ - passQ) < 1e-6) {
+        prevRest.durQ += durQ;
+      } else {
+        restSpans.push({ offQ: passQ, durQ });
+      }
       passQ += durQ;
       lastIsNote = false;
       continue;
@@ -316,6 +391,22 @@ export function buildExercise(
         lastSlot.durQ = holdEnd - lastSlot.offQ;
       }
     }
+    // 補到小節尾的部分也是休止
+    let occupiedEnd = 0;
+    for (const sl of slots) {
+      occupiedEnd = Math.max(occupiedEnd, sl.offQ + sl.durQ);
+    }
+    for (const r of restSpans) {
+      occupiedEnd = Math.max(occupiedEnd, r.offQ + r.durQ);
+    }
+    if (lenQ - occupiedEnd > EPS) {
+      const prevRest = restSpans[restSpans.length - 1];
+      if (prevRest && Math.abs(prevRest.offQ + prevRest.durQ - occupiedEnd) < EPS) {
+        prevRest.durQ += lenQ - occupiedEnd;
+      } else {
+        restSpans.push({ offQ: occupiedEnd, durQ: lenQ - occupiedEnd });
+      }
+    }
     passQ = lenQ;
   }
 
@@ -349,26 +440,70 @@ export function buildExercise(
       mode: resolvedKeyMode,
     };
 
+    /**
+     * 樂句化的換調小節（照唱的感覺）：每個和弦彈一拍、接著空一拍讓人吸氣，例
+     *   … 5 0 | C 0 C# 0 | 1 2 3 …
+     * 第一個調前後都是同一個 I（I 0 I 0）。三拍子一小節放不下，改成「舊 I、新 I、空」。
+     * 一小節只有兩下（2/4、6/8）時用兩小節。
+     */
+    // 5/7 導音：第二個和弦改成新調的 V/7（7、2、5），用屬和弦把人帶進新調的 Do
+    const secondRoman = cadenceMode === 'leading' ? 'V/7' : tonicRoman;
+    const phraseCadence: Array<{ atFelt: number; prev: boolean; roman: string }> =
+      clicksPerBar === 3
+        ? [
+            { atFelt: 0, prev: true, roman: tonicRoman },
+            { atFelt: 1, prev: false, roman: secondRoman },
+          ]
+        : [
+            { atFelt: 0, prev: true, roman: tonicRoman },
+            { atFelt: 2, prev: false, roman: secondRoman },
+          ];
+    const phraseCadenceFelt = clicksPerBar === 3 ? 3 : 4;
+
     if (phrasing) {
       // 提示和弦之前補空拍，使第一個音（或弱起後的第一個強拍）落在小節第一拍
-      const cadenceFelt =
-        cadenceMode === 'direct'
-          ? keyIndex > 0
-            ? 4
-            : 2
-          : cadenceMode === 'leading'
-            ? keyIndex > 0
-              ? 4
-              : 3
-            : cadenceMode === 'single'
-              ? 1
-              : 0;
+      const cadenceFelt = cadenceMode === 'off' ? 0 : phraseCadenceFelt;
       tCursor += padToBarQ(cadenceFelt * clickQ + pickupQ) * qSec;
     }
 
     const keyStart = tCursor;
 
-    if (cadenceMode === 'direct' || cadenceMode === 'leading') {
+    if (phrasing && cadenceMode !== 'off') {
+      const rootMidi = tonicMidi + cadenceOctaveOffset;
+      const prevTonicMidi =
+        keyIndex > 0 ? tonicMidis[keyIndex - 1]! + displayTranspose : tonicMidi;
+      const prevKey: Key = {
+        tonicPc: ((prevTonicMidi % 12) + 12) % 12,
+        mode: resolvedKeyMode,
+      };
+      const prevRootMidi = prevTonicMidi + cadenceOctaveOffset;
+      const barStart = tCursor;
+      for (const step of phraseCadence) {
+        const stepKey = step.prev ? prevKey : key;
+        const stepRoot = step.prev ? prevRootMidi : rootMidi;
+        chords.push({
+          start: barStart + step.atFelt * beatSec,
+          dur: beatSec,
+          roman: step.roman,
+          name: chordName(step.roman, stepKey),
+          pcs: chordPitchClasses(step.roman, stepKey),
+          midis:
+            step.roman === 'V/7'
+              ? leadingChordMidis(stepRoot)
+              : tonicTriadMidis(stepRoot, resolvedKeyMode),
+          role: 'cadence',
+          keyIndex,
+        });
+      }
+      if (keyIndex === 0 && cadenceIsCountIn && countInBeats > 0) {
+        // 第一個調的和弦小節兼預備拍：預備拍聲從頭一路響到開唱前
+        for (let i = 0; i * beatSec < barStart + phraseCadenceFelt * beatSec - 1e-6; i++) {
+          clicks.push({ t: i * beatSec, accent: i % clicksPerBar === 0 });
+        }
+        metroFromIndex = clicks.length;
+      }
+      tCursor = barStart + phraseCadenceFelt * beatSec;
+    } else if (cadenceMode === 'direct' || cadenceMode === 'leading') {
       const rootMidi = tonicMidi + cadenceOctaveOffset;
       const prevTonicMidi =
         keyIndex > 0 ? tonicMidis[keyIndex - 1]! + displayTranspose : tonicMidi;
@@ -417,7 +552,7 @@ export function buildExercise(
         });
         tCursor += dur;
       }
-    } else if (cadenceMode === 'single') {
+    } else if (cadenceMode === 'single' && !phrasing) {
       // 1 拍極速不斷拍：只彈 1 拍新調一級和弦，下一拍直接開唱
       chords.push({
         start: tCursor,
@@ -489,7 +624,31 @@ export function buildExercise(
             slot.kind === 'demo' ? 'listen' : slot.kind === 'gap' ? 'sing' : phase,
           ...(slot.kind === 'gap' ? { silent: true } : {}),
           ...(phrasing ? { beats: slot.durQ / noteBeats } : {}),
+          ...(slot.breath && !isStaccato ? { breathAfter: true } : {}),
         });
+      }
+
+      if (phrasing) {
+        for (const r of restSpans) {
+          // 在小節內的位置：每遍從「小節第一拍前 pickupQ」開始
+          for (const [, pieceQ, offInSpan] of splitRestByBar(
+            r.offQ - pickupQ,
+            r.durQ,
+            barQ,
+          ).reduce<Array<[number, number, number]>>((acc, [bp, len]) => {
+            const used = acc.reduce((sum, x) => sum + x[1], 0);
+            acc.push([bp, len, used]);
+            return acc;
+          }, [])) {
+            rests.push({
+              start: tCursor + (r.offQ + offInSpan) * qSec,
+              dur: pieceQ * qSec,
+              beats: pieceQ / noteBeats,
+              keyIndex,
+              pass,
+            });
+          }
+        }
       }
 
       tCursor += passDur;
@@ -502,7 +661,7 @@ export function buildExercise(
       emitPass(p, 'sing');
     }
 
-    if (cadenceMode === 'single') {
+    if (cadenceMode === 'single' && !phrasing) {
       // 每個調結束時彈 1 拍當前調一級和弦收尾，緊接下一調開頭引導（不斷拍）
       const roman = resolvedKeyMode === 'minor' ? 'i' : 'I';
       chords.push({
@@ -527,7 +686,7 @@ export function buildExercise(
     });
 
     if (
-      cadenceMode !== 'single' &&
+      (cadenceMode !== 'single' || phrasing) &&
       keyIndex < tonicMidis.length - 1 &&
       restBeatsEff > 0
     ) {
@@ -546,12 +705,20 @@ export function buildExercise(
       }
       metroClicks.push({ t, accent: i % clicksPerBar === 0 });
     }
+    const barSec = barQ * qSec;
+    const barTimes: number[] = [];
+    for (let b = 0; b * barSec <= tCursor + 1e-6; b++) {
+      barTimes.push(b * barSec);
+    }
     return {
       keys,
       notes,
       chords,
       clicks,
       metroClicks,
+      barTimes,
+      beatSec,
+      rests,
       total: tCursor,
     };
   }

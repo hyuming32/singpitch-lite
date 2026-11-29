@@ -33,10 +33,27 @@ describe('jianpu', () => {
 
   it('produces solfege names', () => {
     const dMajor: Key = { tonicPc: 2, mode: 'major' };
-    expect(solfegeName(66, dMajor, 'fixed')).toBe('升Fa');
+    expect(solfegeName(66, dMajor, 'fixed')).toBe('Fi');
     expect(solfegeName(66, dMajor, 'movable')).toBe('Mi');
 
     const bbMajor: Key = { tonicPc: 10, mode: 'major' };
-    expect(solfegeName(70, bbMajor, 'fixed')).toBe('降Ti');
+    expect(solfegeName(70, bbMajor, 'fixed')).toBe('Te');
+  });
+
+  it('uses chromatic solfege syllables (升用 i 母音、降用 e 母音)', () => {
+    const cMajor: Key = { tonicPc: 0, mode: 'major' };
+    const eMajor: Key = { tonicPc: 4, mode: 'major' };
+    // E 大調固定調：F♯=♯4→Fi、C♯=♯1→Di、G♯=♯5→Si、D♯=♯2→Ri
+    expect(solfegeName(66, eMajor, 'fixed')).toBe('Fi');
+    expect(solfegeName(61, eMajor, 'fixed')).toBe('Di');
+    expect(solfegeName(68, eMajor, 'fixed')).toBe('Si');
+    expect(solfegeName(63, eMajor, 'fixed')).toBe('Ri');
+    // A♭ 大調固定調：A♭=♭6→Le、B♭=♭7→Te、D♭=♭2→Ra、E♭=♭3→Me
+    const abMajor: Key = { tonicPc: 8, mode: 'major' };
+    expect(solfegeName(68, abMajor, 'fixed')).toBe('Le');
+    expect(solfegeName(70, abMajor, 'fixed')).toBe('Te');
+    expect(solfegeName(61, abMajor, 'fixed')).toBe('Ra');
+    expect(solfegeName(63, abMajor, 'fixed')).toBe('Me');
+    expect(solfegeName(60, cMajor, 'movable')).toBe('Do');
   });
 });

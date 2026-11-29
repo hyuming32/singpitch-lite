@@ -77,7 +77,29 @@ export function toJianpu(
   return { digit, accidental, octave };
 }
 
-/** 取得唱名（例：「Do」、「升Fa」、「降Ti」） */
+/** 升半音唱名（母音改 i）：Do→Di、Re→Ri、Fa→Fi、Sol→Si、La→Li */
+const SHARP_SOLFEGE: Partial<Record<number, string>> = {
+  0: 'Di',
+  1: 'Ri',
+  3: 'Fi',
+  4: 'Si',
+  5: 'Li',
+};
+
+/** 降半音唱名（母音改 e，Re 慣用 Ra）：Re→Ra、Mi→Me、Sol→Se、La→Le、Ti→Te */
+const FLAT_SOLFEGE: Partial<Record<number, string>> = {
+  1: 'Ra',
+  2: 'Me',
+  4: 'Se',
+  5: 'Le',
+  6: 'Te',
+};
+
+/**
+ * 取得唱名（例：「Do」、「Fi」、「Te」）
+ * 升半音用 i 母音（Di Ri Fi Si Li），降半音用 e 母音（Ra Me Se Le Te）。
+ * 沒有慣用唱名的少見情況（♯Mi、♯Ti、♭Do、♭Fa、重升重降）保留「升／降」前綴。
+ */
 export function solfegeName(
   midi: number,
   key: Key,
@@ -89,22 +111,16 @@ export function solfegeName(
   }
   const idx = Number(jp.digit) - 1;
   const base = SOLFEGE_NAMES[idx] ?? 'Do';
-  let prefix = '';
   switch (jp.accidental) {
     case '♯':
-      prefix = '升';
-      break;
+      return SHARP_SOLFEGE[idx] ?? `升${base}`;
     case '♭':
-      prefix = '降';
-      break;
+      return FLAT_SOLFEGE[idx] ?? `降${base}`;
     case '𝄪':
-      prefix = '重升';
-      break;
+      return `重升${base}`;
     case '𝄫':
-      prefix = '重降';
-      break;
+      return `重降${base}`;
     default:
-      prefix = '';
+      return base;
   }
-  return `${prefix}${base}`;
 }

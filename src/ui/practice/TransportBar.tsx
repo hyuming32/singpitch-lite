@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { SungOctaveShift } from '../../state/midiLibrary';
 import {
   BPM_MAX,
   BPM_MIN,
@@ -50,6 +51,9 @@ interface TransportBarProps {
   showMixerButton?: boolean;
   mixerOpen?: boolean;
   onToggleMixer?: () => void;
+  showSungOctaveButton?: boolean;
+  sungOctaveShift?: SungOctaveShift;
+  onCycleSungOctave?: () => void;
   showAbLoop?: boolean;
   loopStartBar?: number;
   loopEndBar?: number;
@@ -67,6 +71,13 @@ export function formatTransposeOffset(offset: number): string {
     return `+${offset}`;
   }
   return `\u2212${Math.abs(offset)}`;
+}
+
+/** 格式化演唱八度位移顯示文字 */
+export function formatSungOctaveLabel(shift: SungOctaveShift): string {
+  if (shift === 12) return '8va';
+  if (shift === -12) return '8vb';
+  return '原高';
 }
 
 function readPianoHintSeen(): boolean {
@@ -149,6 +160,9 @@ export function TransportBar({
   showMixerButton = false,
   mixerOpen = false,
   onToggleMixer,
+  showSungOctaveButton = false,
+  sungOctaveShift = 0,
+  onCycleSungOctave,
   showAbLoop = false,
   loopStartBar,
   loopEndBar,
@@ -461,6 +475,21 @@ export function TransportBar({
           ＋
         </button>
       </div>
+
+      {/* 演唱八度位移鈕（僅 MIDI 模式顯示） */}
+      {showSungOctaveButton && onCycleSungOctave && (
+        <button
+          type="button"
+          className={`tb-btn tb-sung-octave-btn ${
+            sungOctaveShift !== 0 ? 'is-active' : ''
+          }`}
+          aria-label={`黃線：${formatSungOctaveLabel(sungOctaveShift)}`}
+          title="切換黃線演唱八度（原高／8va 唱低八度／8vb 唱高八度）"
+          onClick={onCycleSungOctave}
+        >
+          {`黃線：${formatSungOctaveLabel(sungOctaveShift)}`}
+        </button>
+      )}
 
       {/* 混音鈕（僅 MIDI 模式顯示） */}
       {showMixerButton && onToggleMixer && (

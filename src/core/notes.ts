@@ -41,6 +41,20 @@ export function hzToMidi(hz: number, a4: number = A4_DEFAULT): number {
   return 69 + 12 * Math.log2(hz / a4);
 }
 
+/** 將演唱偵測頻率（Hz）換算為樂譜顯示／比對用的 MIDI 音高（疊加譜面顯示移調與演唱八度位移） */
+export function sungHzToDisplayMidi(
+  hz: number,
+  a4: number = A4_DEFAULT,
+  pitchShift: number = 0,
+  sungOctaveShift: number = 0,
+): number {
+  const raw = hzToMidi(hz, a4);
+  if (!Number.isFinite(raw)) {
+    return NaN;
+  }
+  return raw + pitchShift + sungOctaveShift;
+}
+
 /** 計算偵測頻率與目標 MIDI 音高之間的分差（cents） */
 export function centsBetween(
   hz: number,

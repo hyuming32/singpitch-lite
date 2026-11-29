@@ -1,4 +1,4 @@
-import { A4_DEFAULT, centsBetween } from './notes';
+import { A4_DEFAULT, sungHzToDisplayMidi } from './notes';
 
 export interface AnalysisTarget {
   start: number;
@@ -24,6 +24,8 @@ export interface AnalysisOptions {
   skipHead?: number;
   glideTolerance?: number;
   tolerance?: number;
+  /** 演唱音高八度位移半音數（-12 | 0 | 12），預設 0 */
+  sungOctaveShift?: number;
 }
 
 export type PitchDirection = 'ok' | 'high' | 'low';
@@ -78,6 +80,7 @@ export function analyzeNotes(
     skipHead = 0.08,
     glideTolerance = 50,
     tolerance = 10,
+    sungOctaveShift = 0,
   } = opts;
 
   const adjusted = frames
@@ -99,7 +102,15 @@ export function analyzeNotes(
         voicedCount += 1;
         if (f.hz > 0) {
           voicedPitchedCount += 1;
-          const cents = centsBetween(f.hz, targetMidiAt(target, f.t), a4);
+          const displayMidi = sungHzToDisplayMidi(
+            f.hz,
+            a4,
+            0,
+            sungOctaveShift,
+          );
+          const cents = Number.isFinite(displayMidi)
+            ? (displayMidi - targetMidiAt(target, f.t)) * 100
+            : NaN;
           if (Number.isFinite(cents)) {
             centsList.push(cents);
           }
@@ -130,7 +141,15 @@ export function analyzeNotes(
       if (f.t < onsetStart) continue;
       if (f.t >= winEnd) break;
       if (f.db >= gateDb && f.hz > 0) {
-        const cents = centsBetween(f.hz, targetMidiAt(target, f.t), a4);
+        const displayMidi = sungHzToDisplayMidi(
+          f.hz,
+          a4,
+          0,
+          sungOctaveShift,
+        );
+        const cents = Number.isFinite(displayMidi)
+          ? (displayMidi - targetMidiAt(target, f.t)) * 100
+          : NaN;
         if (Number.isFinite(cents) && Math.abs(cents) <= ONSET_TOLERANCE_CENTS) {
           onset = f.t - target.start;
           break;
@@ -271,6 +290,7 @@ export function analyzeShadowNotes(
     glideTolerance = 50,
     tolerance = SHADOW_TOLERANCE_CENTS,
     displayTranspose = 0,
+    sungOctaveShift = 0,
     clickTimes = [],
     metroExcludeSec = SHADOW_METRO_EXCLUDE_SEC,
     minVoicedFrames = SHADOW_MIN_VOICED_FRAMES,
@@ -285,26 +305,22 @@ export function analyzeShadowNotes(
     .sort((a, b) => a.t - b.t);
 
   return targets.map((target) => {
-    const actualTarget: AnalysisTarget = {
-      start: target.start,
-      dur: target.dur,
-      midi: target.midi - displayTranspose,
-      ...(target.endMidi !== undefined
-        ? { endMidi: target.endMidi - displayTranspose }
-        : {}),
-    };
-
-    const winStart = actualTarget.start + skipHead;
-    const winEnd = actualTarget.start + actualTarget.dur;
+    const winStart = target.start + skipHead;
+    const winEnd = target.start + target.dur;
     const centsList: number[] = [];
 
     for (const f of adjusted) {
       if (f.t < winStart) continue;
       if (f.t >= winEnd) break;
       if (f.db >= gateDb && f.hz > 0) {
-        const cents = centsBetween(f.hz, targetMidiAt(actualTarget, f.t), a4);
-        if (Number.isFinite(cents)) {
-          centsList.push(cents);
+        const displayMidi = sungHzToDisplayMidi(
+          f.hz,
+          a4,
+          displayTranspose,
+          sungOctaveShift,
+        );
+        if (Number.isFinite(displayMidi)) {
+          centsList.push((displayMidi - targetMidiAt(target, f.t)) * 100);
         }
       }
     }
@@ -329,8 +345,7 @@ export function analyzeShadowNotes(
     }
 
     const rounded = Math.round(rawMedian);
-    const tol =
-      actualTarget.endMidi !== undefined ? glideTolerance : tolerance;
+    const tol = target.endMidi !== undefined ? glideTolerance : tolerance;
     const status: ShadowNoteStatus =
       Math.abs(rawMedian) <= tol ? 'ok' : rawMedian > tol ? 'high' : 'low';
     const { badgeText, isOctaveError } = formatShadowBadge(status, rounded);

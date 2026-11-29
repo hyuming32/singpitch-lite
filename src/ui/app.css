@@ -5400,7 +5400,8 @@ button:disabled {
 }
 
 /* === 練唱頁 MIDI 混音器與播放列按鈕 === */
-.tb-mixer-btn {
+.tb-mixer-btn,
+.tb-sung-octave-btn {
   height: 24px;
   padding: 0 8px;
   border-radius: 999px;
@@ -5412,19 +5413,22 @@ button:disabled {
   white-space: nowrap;
 }
 
-.tb-mixer-btn.is-active {
+.tb-mixer-btn.is-active,
+.tb-sung-octave-btn.is-active {
   border-color: var(--blue);
   background-color: var(--blue-bg);
   color: var(--blue-text);
 }
 
-.transport-bar.is-tablet .tb-mixer-btn {
+.transport-bar.is-tablet .tb-mixer-btn,
+.transport-bar.is-tablet .tb-sung-octave-btn {
   height: 36px;
   padding: 0 12px;
   font-size: 13px;
 }
 
-.transport-bar.is-portrait .transport-portrait-row2 .tb-mixer-btn {
+.transport-bar.is-portrait .transport-portrait-row2 .tb-mixer-btn,
+.transport-bar.is-portrait .transport-portrait-row2 .tb-sung-octave-btn {
   height: 32px;
   padding: 0 10px;
   font-size: 12px;

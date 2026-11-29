@@ -216,4 +216,36 @@ describe('analyzeShadowNotes 與 summarizeShadowPass', () => {
     expect(summary.meanCents).toBe(12);
     expect(summary.text).toBe('本遍 8／10 音準 · 平均偏差 +12 cents · 2 個偏高');
   });
+
+  it('analyzeShadowNotes 套用 sungOctaveShift 與 displayTranspose 疊加判斷', () => {
+    // 目標 A4 (69)，使用者唱 A3 (220 Hz)
+    const targets = [{ start: 0, dur: 1.0, midi: 69 }];
+    const frames: PitchFrame[] = makeFrames(0.15, 0.95, 0.02, () => ({
+      hz: 220,
+      db: -20,
+    }));
+
+    const shiftedRes = analyzeShadowNotes(targets, frames, {
+      sungOctaveShift: 12,
+    });
+    expect(shiftedRes[0]!.status).toBe('ok');
+    expect(shiftedRes[0]!.medianCents).toBe(0);
+
+    const unshiftedRes = analyzeShadowNotes(targets, frames, {
+      sungOctaveShift: 0,
+    });
+    expect(unshiftedRes[0]!.status).toBe('low');
+    expect(unshiftedRes[0]!.isOctaveError).toBe(true);
+    expect(unshiftedRes[0]!.badgeText).toBe('低八度');
+
+    // 男聲＋高音譜 8va（displayTranspose: 12）＋ sungOctaveShift: 12 疊加：
+    // 原音 A4 (69) 譜上顯示為 A5 (81)，使用者唱 A3 (220 Hz) → 應判定命中
+    const stackedTargets = [{ start: 0, dur: 1.0, midi: 81 }];
+    const stackedRes = analyzeShadowNotes(stackedTargets, frames, {
+      displayTranspose: 12,
+      sungOctaveShift: 12,
+    });
+    expect(stackedRes[0]!.status).toBe('ok');
+    expect(stackedRes[0]!.medianCents).toBe(0);
+  });
 });

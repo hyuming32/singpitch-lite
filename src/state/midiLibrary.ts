@@ -48,6 +48,8 @@ export const DEFAULT_MIDI_MIXER: MidiMixerSettings = {
   backingVolume: 80,
 };
 
+export type SungOctaveShift = -12 | 0 | 12;
+
 export interface MidiSongSettings {
   trackIndex: number;
   startBar: number;
@@ -67,6 +69,8 @@ export interface MidiSongSettings {
   loopStartBar?: number;
   /** 譜內 A–B 重複終點小節號（1 起算，須在 startBar..endBar 內） */
   loopEndBar?: number;
+  /** 演唱音高線八度位移（僅平移使用者唱出的音高，男聲預設 +12、其餘預設 0） */
+  sungOctaveShift?: SungOctaveShift;
 }
 
 /** 計算位元組陣列的 FNV-1a 32 位元十六進位雜湊值 */
@@ -383,6 +387,34 @@ export function resolveMidiLyricsOffset(
   return settings?.lyricsOffsetSec ?? 0;
 }
 
+function sanitizeSungOctaveShift(value: unknown): SungOctaveShift | undefined {
+  if (value === -12 || value === 0 || value === 12) {
+    return value;
+  }
+  return undefined;
+}
+
+/** 取得每首 MIDI 的演唱八度位移（未設定時男聲預設 +12、其餘預設 0） */
+export function resolveMidiSungOctaveShift(
+  settings?: Pick<MidiSongSettings, 'sungOctaveShift'> | null,
+  voice?: 'normal' | 'male',
+): SungOctaveShift {
+  const sanitized = sanitizeSungOctaveShift(settings?.sungOctaveShift);
+  if (sanitized !== undefined) {
+    return sanitized;
+  }
+  return voice === 'male' ? 12 : 0;
+}
+
+/** 循環切換演唱八度位移：0（原高）→ 12（8va）→ −12（8vb）→ 0 */
+export function cycleSungOctaveShift(
+  current: SungOctaveShift,
+): SungOctaveShift {
+  if (current === 0) return 12;
+  if (current === 12) return -12;
+  return 0;
+}
+
 function sanitizeLoopBar(
   value: unknown,
   startBar: number,
@@ -433,6 +465,7 @@ export function sanitizeMidiSongSettings(raw: unknown): MidiSongSettings | null 
   const trackRoles = sanitizeTrackRoles(obj.trackRoles, trackIndex);
   const mixer = sanitizeMidiMixer(obj.mixer);
   const lyricsOffsetSec = sanitizeLyricsOffset(obj.lyricsOffsetSec);
+  const sungOctaveShift = sanitizeSungOctaveShift(obj.sungOctaveShift);
   const regionUserSet =
     typeof obj.regionUserSet === 'boolean' ? obj.regionUserSet : undefined;
 
@@ -456,6 +489,7 @@ export function sanitizeMidiSongSettings(raw: unknown): MidiSongSettings | null 
     ...(trackRoles ? { trackRoles } : {}),
     ...(mixer ? { mixer } : {}),
     ...(lyricsOffsetSec !== undefined ? { lyricsOffsetSec } : {}),
+    ...(sungOctaveShift !== undefined ? { sungOctaveShift } : {}),
     ...(regionUserSet !== undefined ? { regionUserSet } : {}),
     ...(loopStartBar !== undefined ? { loopStartBar } : {}),
     ...(loopEndBar !== undefined ? { loopEndBar } : {}),

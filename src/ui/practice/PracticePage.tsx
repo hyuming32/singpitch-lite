@@ -36,7 +36,7 @@ import {
   resolveTrackRoles,
   shouldShowAccompSpeakerHint,
 } from '../../core/midiMix';
-import { hzToMidi, midiToHz } from '../../core/notes';
+import { hzToMidi, midiToHz, sungHzToDisplayMidi } from '../../core/notes';
 import { BUILTIN_PATTERNS } from '../../core/patterns';
 import {
   advanceSessionPlayback,
@@ -56,8 +56,10 @@ import {
   type PracticeLogStore,
 } from '../../state/practiceLogStore';
 import {
+  cycleSungOctaveShift,
   resolveMidiLyricsOffset,
   resolveMidiMixer,
+  resolveMidiSungOctaveShift,
   stripMidiExtension,
   type MidiMixerSettings,
   type MidiSongSettings,
@@ -432,6 +434,13 @@ export function PracticePage({
   const clef = voiceDisplay.clef;
   const pitchShift = voiceDisplay.pitchShift;
   const octaveTag = voiceDisplay.octaveTag;
+
+  const effectiveSungOctaveShift =
+    isMidiMode && midiSource
+      ? resolveMidiSungOctaveShift(midiSource.songSettings, settings.voice)
+      : 0;
+  const sungOctaveShiftRef = useRef<number>(effectiveSungOctaveShift);
+  sungOctaveShiftRef.current = effectiveSungOctaveShift;
 
   // 混音器只改音量匯流排、A–B 循環只決定跳轉區間；忽略 mixer 與 loop 欄位，避免調整時重建練習、音訊重新 load 而停止播放
   const stableMidiSourceRef = useRef<MidiPracticeSource | null>(null);
@@ -1419,10 +1428,15 @@ export function PracticePage({
       );
 
       const isVoice = gate.label === 'voice' && frame.hz > 0;
-      const rawMidi = isVoice ? hzToMidi(frame.hz, cfg.a4) : NaN;
       const shiftSemitones = resolveVoiceDisplay(cfg).pitchShift;
-      const shiftedMidi =
-        isVoice && Number.isFinite(rawMidi) ? rawMidi + shiftSemitones : NaN;
+      const shiftedMidi = isVoice
+        ? sungHzToDisplayMidi(
+            frame.hz,
+            cfg.a4,
+            shiftSemitones,
+            sungOctaveShiftRef.current,
+          )
+        : NaN;
 
       if (isVoice && Number.isFinite(shiftedMidi)) {
         setSungMidi(shiftedMidi);
@@ -1841,6 +1855,15 @@ export function PracticePage({
       return;
     }
     onUpdateSettings({ startTonic: nextTonic });
+  }
+
+  function handleCycleSungOctave() {
+    if (!isMidiMode || !midiSource || !onUpdateMidiSongSettings) return;
+    const nextShift = cycleSungOctaveShift(effectiveSungOctaveShift);
+    onUpdateMidiSongSettings(midiSource.hash, {
+      ...midiSource.songSettings,
+      sungOctaveShift: nextShift,
+    });
   }
 
   async function handlePlayPause() {
@@ -2355,7 +2378,14 @@ export function PracticePage({
         if (pt.t > padEnd) break;
         times.push(pt.t);
         pitches.push(
-          pt.rawHz > 0 ? hzToMidi(pt.rawHz, settings.a4) + pitchShift : NaN,
+          pt.rawHz > 0
+            ? sungHzToDisplayMidi(
+                pt.rawHz,
+                settings.a4,
+                pitchShift,
+                effectiveSungOctaveShift,
+              )
+            : NaN,
         );
         voiced.push(pt.voiced);
       }
@@ -2367,7 +2397,7 @@ export function PracticePage({
       }
       return pts;
     });
-  }, [lines, sungVersion, settings.a4, pitchShift]);
+  }, [lines, sungVersion, settings.a4, pitchShift, effectiveSungOctaveShift]);
 
   // 沒播放時：即時演唱音高線使用目前這一行的整個寬度，最新的點貼在行尾
   const liveSungByLine = useMemo(() => {
@@ -2461,6 +2491,7 @@ export function PracticePage({
       const results = analyzeShadowNotes(gapNotes, shadowFrames, {
         a4: settings.a4,
         displayTranspose: pitchShift,
+        sungOctaveShift: effectiveSungOctaveShift,
         clickTimes: shadowClickTimes,
       });
       const summary = summarizeShadowPass(results);
@@ -2482,6 +2513,7 @@ export function PracticePage({
     sec,
     settings.a4,
     pitchShift,
+    effectiveSungOctaveShift,
     shadowClickTimes,
   ]);
 
@@ -2651,6 +2683,7 @@ export function PracticePage({
               analyzeShadowNotes([g], shadowFrames, {
                 a4: settings.a4,
                 displayTranspose: pitchShift,
+                sungOctaveShift: effectiveSungOctaveShift,
                 clickTimes: shadowClickTimes,
               })[0] ?? null
             );
@@ -3708,6 +3741,9 @@ export function PracticePage({
         showMixerButton={isMidiMode}
         mixerOpen={mixerOpen}
         onToggleMixer={() => setMixerOpen((v) => !v)}
+        showSungOctaveButton={isMidiMode}
+        sungOctaveShift={effectiveSungOctaveShift}
+        onCycleSungOctave={handleCycleSungOctave}
         showAbLoop={isMidiMode}
         loopStartBar={midiLoopBars.loopStartBar}
         loopEndBar={midiLoopBars.loopEndBar}
@@ -3770,12 +3806,14 @@ function songSettingsEqualIgnoringMixerAndLoop(
     mixer: _ma,
     loopStartBar: _la,
     loopEndBar: _lb,
+    sungOctaveShift: _sa,
     ...restA
   } = a;
   const {
     mixer: _mb,
     loopStartBar: _lc,
     loopEndBar: _ld,
+    sungOctaveShift: _sb,
     ...restB
   } = b;
   return JSON.stringify(restA) === JSON.stringify(restB);

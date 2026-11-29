@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MIDI_MIXER,
+  cycleSungOctaveShift,
   fnv1aHash,
   loadMidiSongSettings,
   MemoryMidiStore,
   migrateMidiSongRange,
   resolveMidiMixer,
+  resolveMidiSungOctaveShift,
   sanitizeMidiSongSettings,
   saveMidiSongSettings,
   stripMidiExtension,
@@ -244,5 +246,38 @@ describe('MIDI 每首設定存取（localStorage）', () => {
     });
     expect(onlyA?.loopStartBar).toBe(7);
     expect(onlyA?.loopEndBar).toBeUndefined();
+  });
+
+  it('sungOctaveShift 預設值與舊資料相容性（男聲預設 12、其餘 0、無欄位也能讀）', () => {
+    const legacy = sanitizeMidiSongSettings({
+      trackIndex: 0,
+      startBar: 1,
+      endBar: 8,
+    });
+    expect(legacy).not.toBeNull();
+    expect(legacy?.sungOctaveShift).toBeUndefined();
+    expect(resolveMidiSungOctaveShift(legacy, 'male')).toBe(12);
+    expect(resolveMidiSungOctaveShift(legacy, 'normal')).toBe(0);
+    expect(resolveMidiSungOctaveShift(legacy)).toBe(0);
+
+    // 顯式設定為 0 或 -12 時覆蓋預設
+    expect(resolveMidiSungOctaveShift({ sungOctaveShift: 0 }, 'male')).toBe(0);
+    expect(resolveMidiSungOctaveShift({ sungOctaveShift: -12 }, 'normal')).toBe(
+      -12,
+    );
+
+    // 不合法值會被丟棄
+    const invalid = sanitizeMidiSongSettings({
+      trackIndex: 0,
+      startBar: 1,
+      endBar: 8,
+      sungOctaveShift: 7,
+    });
+    expect(invalid?.sungOctaveShift).toBeUndefined();
+
+    // 循環切換順序：0 -> 12 -> -12 -> 0
+    expect(cycleSungOctaveShift(0)).toBe(12);
+    expect(cycleSungOctaveShift(12)).toBe(-12);
+    expect(cycleSungOctaveShift(-12)).toBe(0);
   });
 });

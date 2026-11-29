@@ -414,8 +414,17 @@ export function TransportBar({
           −
         </button>
         {bpmEdit.editing ? (
-          <span className="tb-metro-bpm is-editing">
+          <span className="tb-metro-bpm is-editing" data-bpm-edit="">
             <input {...bpmEdit.inputProps} className="tb-bpm-input" />
+            <button
+              type="button"
+              className="tb-bpm-ok"
+              aria-label="套用速度"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => bpmEdit.commit()}
+            >
+              ✓
+            </button>
           </span>
         ) : (
           <button

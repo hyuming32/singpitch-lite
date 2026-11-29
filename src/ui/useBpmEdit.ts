@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { flushSync } from 'react-dom';
 import {
+  BPM_MAX,
+  BPM_MIN,
   filterBpmInputChars,
   formatBpm,
   parseBpmInput,
@@ -106,6 +108,10 @@ export function useBpmEdit({
     const onPointerDownOutside = (e: PointerEvent) => {
       const el = inputRef.current;
       if (el && e.target instanceof Node && el.contains(e.target)) return;
+      // 輸入框旁的 ✓ 鈕自己在 click 時套用，避免按下時就收掉、放手點到別的鈕
+      if (e.target instanceof Element && e.target.closest('[data-bpm-edit]')) {
+        return;
+      }
       commitRef.current();
     };
     vv?.addEventListener('resize', onVvResize);
@@ -116,8 +122,34 @@ export function useBpmEdit({
     };
   }, [editing]);
 
+  // 打字停 0.7 秒就先套用（數字在 40–208 內才套用），不必等按 ✓ 或收鍵盤
+  const bpmRef = useRef(bpm);
+  bpmRef.current = bpm;
+  const liveTimerRef = useRef<number | null>(null);
+  const clearLiveTimer = () => {
+    if (liveTimerRef.current !== null) {
+      window.clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = null;
+    }
+  };
+  useEffect(() => {
+    if (!editing) clearLiveTimer();
+    return clearLiveTimer;
+  }, [editing]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setDraft(filterBpmInputChars(e.target.value));
+    const next = filterBpmInputChars(e.target.value);
+    setDraft(next);
+    clearLiveTimer();
+    liveTimerRef.current = window.setTimeout(() => {
+      liveTimerRef.current = null;
+      if (finishedRef.current) return;
+      if (!/^\d+(?:\.\d)?$/.test(next)) return;
+      const num = Math.round(Number(next) * 10) / 10;
+      if (!Number.isFinite(num) || num < BPM_MIN || num > BPM_MAX) return;
+      if (num === bpmRef.current) return;
+      onCommitRef.current(num);
+    }, 700);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -137,6 +169,7 @@ export function useBpmEdit({
   return {
     editing,
     startEdit,
+    commit,
     inputProps: {
       ref: inputRef,
       type: 'text' as const,

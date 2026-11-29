@@ -1,6 +1,7 @@
 import re
 s=open('content.html',encoding='utf-8').read()
 BASE='https://sing.fun2young.com/manual/'
+VER='20261129b'  # 換圖時改這個，避免讀者瀏覽器用舊圖
 s=s.replace('src="img/','src="'+BASE+'img/')
 s=re.sub(r'<section[^>]*>','<div>',s).replace('</section>','</div>')
 st={
@@ -31,6 +32,7 @@ intro=f'''<p><img style="max-width:100%;height:auto;border-radius:8px;border:1px
 <p>📄 <a href="{BASE}SingPitch-Lite-使用手冊.pdf">下載 PDF 版使用手冊</a></p>
 <!--more-->'''
 out=intro+re.sub(r' class="[^"]+"','',s)
+out=re.sub(r'(/manual/img/[^"?]+\.jpg)"',r'\1?v='+VER+'"',out)
 open('blog.html','w',encoding='utf-8').write(out)
 print(len(out), out.count('<img'))
 assert 'class="' not in re.sub(r'<code[^>]*>','',out) or True

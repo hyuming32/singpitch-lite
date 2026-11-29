@@ -1,4 +1,5 @@
 import { A4_DEFAULT, sungHzToDisplayMidi } from './notes';
+import { isNoteClippedBySeekStart } from './midiSeek';
 
 export interface AnalysisTarget {
   start: number;
@@ -26,6 +27,8 @@ export interface AnalysisOptions {
   tolerance?: number;
   /** 演唱音高八度位移半音數（-12 | 0 | 12），預設 0 */
   sungOctaveShift?: number;
+  /** 起播跳轉秒數：若落在某音符 (start, end) 中間，該音不列入音準判定 */
+  seekStartSec?: number | null;
 }
 
 export type PitchDirection = 'ok' | 'high' | 'low';
@@ -81,6 +84,7 @@ export function analyzeNotes(
     glideTolerance = 50,
     tolerance = 10,
     sungOctaveShift = 0,
+    seekStartSec = null,
   } = opts;
 
   const adjusted = frames
@@ -90,6 +94,16 @@ export function analyzeNotes(
   return targets.map((target, index) => {
     const winStart = target.start + skipHead;
     const winEnd = target.start + target.dur;
+    if (isNoteClippedBySeekStart(target.start, winEnd, seekStartSec)) {
+      return {
+        index,
+        medianCents: null,
+        direction: null,
+        coverage: null,
+        sung: false,
+        onset: null,
+      };
+    }
 
     const centsList: number[] = [];
     let voicedCount = 0;
@@ -294,6 +308,7 @@ export function analyzeShadowNotes(
     clickTimes = [],
     metroExcludeSec = SHADOW_METRO_EXCLUDE_SEC,
     minVoicedFrames = SHADOW_MIN_VOICED_FRAMES,
+    seekStartSec = null,
   } = opts;
 
   const sortedClicks =
@@ -307,6 +322,14 @@ export function analyzeShadowNotes(
   return targets.map((target) => {
     const winStart = target.start + skipHead;
     const winEnd = target.start + target.dur;
+    if (isNoteClippedBySeekStart(target.start, winEnd, seekStartSec)) {
+      return {
+        status: 'unsung',
+        medianCents: null,
+        isOctaveError: false,
+        badgeText: '—',
+      };
+    }
     const centsList: number[] = [];
 
     for (const f of adjusted) {

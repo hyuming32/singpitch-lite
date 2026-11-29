@@ -23,10 +23,10 @@ import {
   applyScoreBarLongPressLoop,
   findBarAtPassSec,
   findPassWindowForLoopCheck,
+  isNoteClippedBySeekStart,
   normalizeMidiLoopBars,
   resolveMidiLoopRangeSec,
   shouldLoopBack,
-  snapAbsSecToNearestBeat,
   toggleMidiLoopPoint,
   type MidiLoopBars,
   type MidiLoopRangeSec,
@@ -241,6 +241,21 @@ export function applyPendingSeekToEngine(
   return clampedSec;
 }
 
+/** 計算 MIDI 自由跳轉的夾限秒數（略過預備拍，直接落在 [firstPassStart, exerciseTotal]） */
+export function resolveFreeSeekTargetSec(
+  targetAbsSec: number,
+  firstPassStart: number,
+  exerciseTotal: number,
+): number {
+  const safeTotal = Number.isFinite(exerciseTotal) && exerciseTotal > 0 ? exerciseTotal : 0;
+  const safeMin =
+    Number.isFinite(firstPassStart) && firstPassStart > 0
+      ? Math.min(safeTotal, firstPassStart)
+      : 0;
+  const safeTarget = Number.isFinite(targetAbsSec) ? targetAbsSec : safeMin;
+  return Math.max(safeMin, Math.min(safeTotal, safeTarget));
+}
+
 /** 正式練唱畫面：上方簡譜帶與五線譜，下方對音鋼琴與播放列 */
 export function PracticePage({
   settings,
@@ -300,6 +315,7 @@ export function PracticePage({
   const [scrubPreviewSec, setScrubPreviewSec] = useState<number | null>(null);
   const scrubPreviewSecRef = useRef<number | null>(null);
   const isScrubbingRef = useRef(false);
+  const [lastSeekStartSec, setLastSeekStartSec] = useState<number | null>(null);
   const [flashBarNumber, setFlashBarNumber] = useState<number | null>(null);
   const flashBarTimerRef = useRef<number | null>(null);
   const scoreLongPressTimerRef = useRef<number | null>(null);
@@ -919,6 +935,7 @@ export function PracticePage({
         (p) => p.t < anchorKb.start,
       );
       lastEvaluatedShadowPassRef.current = null;
+      setLastSeekStartSec(null);
       voiceGateRef.current.reset();
       setSungVersion((v) => v + 1);
       setInfLoopCount((c) => c + 1);
@@ -1339,6 +1356,7 @@ export function PracticePage({
     confusionRef.current.reset();
     setConfusionBubbleOpen(false);
     lastEvaluatedShadowPassRef.current = null;
+    setLastSeekStartSec(null);
     setShadowPassBanner(null);
     if (shadowBannerTimerRef.current !== null) {
       window.clearTimeout(shadowBannerTimerRef.current);
@@ -1930,6 +1948,7 @@ export function PracticePage({
     setInfLoopCount(1);
     rawSungRef.current = rawSungRef.current.filter((p) => p.t < targetSec);
     lastEvaluatedShadowPassRef.current = null;
+    setLastSeekStartSec(null);
     voiceGateRef.current.reset();
     setSungVersion((v) => v + 1);
     lastPosRef.current = {
@@ -1959,7 +1978,12 @@ export function PracticePage({
     seekOptions?: { expectedPlaying?: boolean; tolerance?: number },
   ) {
     if (!exercise) return;
-    const clampedSec = Math.max(0, Math.min(exercise.total, targetAbsSec));
+    const firstPassStart = passWindowsRef.current[0]?.start ?? 0;
+    const clampedSec = resolveFreeSeekTargetSec(
+      targetAbsSec,
+      firstPassStart,
+      exercise.total,
+    );
     const expectPlay = seekOptions?.expectedPlaying ?? playingRef.current;
     if (expectPlay) {
       pendingSeekGuardRef.current = {
@@ -1972,6 +1996,7 @@ export function PracticePage({
     lastLoopCheckSecRef.current = clampedSec;
     rawSungRef.current = rawSungRef.current.filter((p) => p.t < clampedSec);
     lastEvaluatedShadowPassRef.current = null;
+    setLastSeekStartSec(clampedSec);
     voiceGateRef.current.reset();
     setSungVersion((v) => v + 1);
     lastPosRef.current = {
@@ -2479,7 +2504,11 @@ export function PracticePage({
     const windows = listPassWindows(exercise);
     for (const w of windows) {
       if (!w.isShadow) continue;
-      const gapNotes = notesForWindow(exercise, w).filter((n) => n.silent);
+      const gapNotes = notesForWindow(exercise, w).filter(
+        (n) =>
+          n.silent &&
+          !isNoteClippedBySeekStart(n.start, n.start + n.dur, lastSeekStartSec),
+      );
       if (gapNotes.length === 0) continue;
       const lastGap = gapNotes[gapNotes.length - 1]!;
       const lastGapEnd = lastGap.start + lastGap.dur;
@@ -2493,6 +2522,7 @@ export function PracticePage({
         displayTranspose: pitchShift,
         sungOctaveShift: effectiveSungOctaveShift,
         clickTimes: shadowClickTimes,
+        seekStartSec: lastSeekStartSec,
       });
       const summary = summarizeShadowPass(results);
       setShadowPassBanner(summary.text);
@@ -2515,6 +2545,7 @@ export function PracticePage({
     pitchShift,
     effectiveSungOctaveShift,
     shadowClickTimes,
+    lastSeekStartSec,
   ]);
 
   const passWindows = useMemo(
@@ -2676,7 +2707,15 @@ export function PracticePage({
       !isPreviewLine &&
       (micActive || shadowFrames.length > 0)
         ? glyphs.map((g) => {
-            if (!g.silent || sec < g.start + g.dur - 0.005) {
+            if (
+              !g.silent ||
+              sec < g.start + g.dur - 0.005 ||
+              isNoteClippedBySeekStart(
+                g.start,
+                g.start + g.dur,
+                lastSeekStartSec,
+              )
+            ) {
               return null;
             }
             return (
@@ -2685,6 +2724,7 @@ export function PracticePage({
                 displayTranspose: pitchShift,
                 sungOctaveShift: effectiveSungOctaveShift,
                 clickTimes: shadowClickTimes,
+                seekStartSec: lastSeekStartSec,
               })[0] ?? null
             );
           })
@@ -2918,14 +2958,14 @@ export function PracticePage({
         } catch {
           // 忽略部分環境不支援 setPointerCapture
         }
-        if (g.wasPlaying) {
-          engine.pause();
-        }
+        // 拖曳期間不暫停播放，聲音照原位置繼續播，畫面跟隨手指預覽
+        const minSec = passWindows[0]?.start ?? 0;
         const preview = computeScrubTargetSec(
           g.startSec,
           dx,
           g.secPerPx,
           exercise.total,
+          minSec,
         );
         scrubPreviewSecRef.current = preview;
         setScrubPreviewSec(preview);
@@ -2933,11 +2973,13 @@ export function PracticePage({
         g.mode = 'vertical';
       }
     } else if (g.mode === 'drag') {
+      const minSec = passWindows[0]?.start ?? 0;
       const preview = computeScrubTargetSec(
         g.startSec,
         dx,
         g.secPerPx,
         exercise.total,
+        minSec,
       );
       scrubPreviewSecRef.current = preview;
       setScrubPreviewSec(preview);
@@ -2959,19 +3001,13 @@ export function PracticePage({
       scrubPreviewSecRef.current = null;
       setScrubPreviewSec(null);
       if (exercise) {
-        const snapped = snapAbsSecToNearestBeat({
-          targetAbsSec: rawTarget,
-          totalSec: exercise.total,
-          scoreBars: midiScoreBars,
-          passWindows,
-        });
+        const isCurrentlyPlaying = playingRef.current;
         handleMidiSeek(
-          snapped,
-          g.wasPlaying ? { expectedPlaying: true, tolerance: 0.25 } : undefined,
+          rawTarget,
+          isCurrentlyPlaying
+            ? { expectedPlaying: true, tolerance: 0.25 }
+            : undefined,
         );
-        if (g.wasPlaying) {
-          engine.play();
-        }
       }
       return;
     }
@@ -2997,15 +3033,7 @@ export function PracticePage({
       isScrubbingRef.current = false;
       scrubPreviewSecRef.current = null;
       setScrubPreviewSec(null);
-      if (g.wasPlaying) {
-        pendingSeekGuardRef.current = {
-          targetSec: g.startSec,
-          expiresAt: performance.now() + 300,
-          expectedPlaying: true,
-          tolerance: 0.5,
-        };
-        engine.play();
-      }
+      setSec(getExtrapolatedSec());
     }
   }
 

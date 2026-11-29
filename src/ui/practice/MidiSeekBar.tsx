@@ -9,7 +9,6 @@ import {
   passSecToSeekRatio,
   resolveMidiLoopRangeSec,
   seekRatioToPassSec,
-  snapPassSecToNearestBeat,
 } from '../../core/midiSeek';
 import type { MidiScoreBar } from '../../core/midiScore';
 
@@ -28,7 +27,31 @@ interface MidiSeekBarProps {
   onSeek: (targetAbsSec: number) => void;
 }
 
-/** MIDI 練唱進度拉桿：支援拖曳即時預覽小節與歌詞開頭、放開對齊最近一拍並同步所有畫面 */
+/** 計算進度拉桿拖曳中的即時預覽小節與歌詞（使用原始秒數，不吸附拍點） */
+export function computeMidiSeekBarPreview(
+  scoreBars: readonly MidiScoreBar[],
+  passLyrics: readonly LyricLine[],
+  displayPassSec: number,
+  isDragging: boolean,
+): { previewBar: MidiScoreBar | null; previewLyric: string } {
+  const previewBar = findBarAtPassSec(scoreBars, displayPassSec);
+  const previewLyric = isDragging
+    ? findLyricPreviewAtPassSec(passLyrics, displayPassSec)
+    : '';
+  return { previewBar, previewLyric };
+}
+
+/** 計算進度拉桿放手後的精確跳轉絕對秒數（不吸附拍點） */
+export function computeMidiSeekBarReleaseSec(
+  finalRatio: number,
+  totalPassDur: number,
+  activePassStart: number,
+): number {
+  const rawPassSec = seekRatioToPassSec(finalRatio, totalPassDur);
+  return activePassStart + rawPassSec;
+}
+
+/** MIDI 練唱進度拉桿：支援拖曳即時預覽小節與歌詞開頭、放開直接從該精確位置續播 */
 export function MidiSeekBar({
   scoreBars,
   startBar,
@@ -60,18 +83,12 @@ export function MidiSeekBar({
   const displayBar = findBarAtPassSec(scoreBars, displayPassSec);
   const currentBarNum = displayBar?.barNumber ?? startBar;
 
-  const previewSnappedSec =
-    dragRatio !== null
-      ? snapPassSecToNearestBeat(scoreBars, displayPassSec)
-      : displayPassSec;
-  const previewBar =
-    dragRatio !== null
-      ? findBarAtPassSec(scoreBars, previewSnappedSec)
-      : displayBar;
-  const previewLyric =
-    dragRatio !== null
-      ? findLyricPreviewAtPassSec(passLyrics, previewSnappedSec)
-      : '';
+  const { previewBar, previewLyric } = computeMidiSeekBarPreview(
+    scoreBars,
+    passLyrics,
+    displayPassSec,
+    dragRatio !== null,
+  );
 
   const lyricTicks = computeSeekLyricTicks(passLyrics, totalPassDur);
   const vocalStartInfo = computeVocalStartSeekInfo(scoreBars, totalPassDur);
@@ -140,9 +157,9 @@ export function MidiSeekBar({
     dragRatioRef.current = null;
     setDragRatio(null);
 
-    const rawPassSec = seekRatioToPassSec(finalRatio, totalPassDur);
-    const snappedPassSec = snapPassSecToNearestBeat(scoreBars, rawPassSec);
-    onSeek(activePassStart + snappedPassSec);
+    onSeek(
+      computeMidiSeekBarReleaseSec(finalRatio, totalPassDur, activePassStart),
+    );
   }
 
   function handlePointerCancel(e: React.PointerEvent<HTMLDivElement>) {

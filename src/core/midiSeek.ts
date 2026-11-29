@@ -423,3 +423,44 @@ export function shouldLoopBack(params: LoopBackCheckParams): LoopBackDecision {
     targetAbsSec: absStart,
   };
 }
+
+/** 判斷單一音符是否被起播點 s 切斷（noteStart < s < noteEnd） */
+export function isNoteClippedBySeekStart(
+  noteStart: number,
+  noteEnd: number,
+  seekStartSec: number | null | undefined,
+): boolean {
+  if (
+    seekStartSec === null ||
+    seekStartSec === undefined ||
+    !Number.isFinite(seekStartSec) ||
+    !Number.isFinite(noteStart) ||
+    !Number.isFinite(noteEnd) ||
+    noteEnd <= noteStart
+  ) {
+    return false;
+  }
+  return noteStart < seekStartSec && seekStartSec < noteEnd;
+}
+
+/** 從目標音清單中找出被起播點 s 切斷的音符索引（noteStart < s < noteEnd） */
+export function findClippedNoteIndices(
+  notes: readonly { start: number; dur: number }[],
+  seekStartSec: number | null | undefined,
+): Set<number> {
+  const clipped = new Set<number>();
+  if (
+    seekStartSec === null ||
+    seekStartSec === undefined ||
+    !Number.isFinite(seekStartSec)
+  ) {
+    return clipped;
+  }
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i]!;
+    if (isNoteClippedBySeekStart(n.start, n.start + n.dur, seekStartSec)) {
+      clipped.add(i);
+    }
+  }
+  return clipped;
+}

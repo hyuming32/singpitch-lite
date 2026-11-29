@@ -401,20 +401,23 @@ export function computeMidiScrubSecPerPx(
   return totalDur / totalWidth;
 }
 
-/** 依拖曳水平位移 deltaX（向左為負＝歌曲往前進）計算夾限在 [0, totalSec] 的目標秒數 */
+/** 依拖曳水平位移 deltaX（向左為負＝歌曲往前進）計算夾限在 [minSec, totalSec] 的目標秒數 */
 export function computeScrubTargetSec(
   startSec: number,
   deltaX: number,
   secPerPx: number,
   totalSec: number,
+  minSec = 0,
 ): number {
   const safeTotal = Number.isFinite(totalSec) && totalSec > 0 ? totalSec : 0;
+  const safeMin =
+    Number.isFinite(minSec) && minSec > 0 ? Math.min(safeTotal, minSec) : 0;
   const safeStart = Number.isFinite(startSec) ? startSec : 0;
   const safeDelta = Number.isFinite(deltaX) ? deltaX : 0;
   const safeRate =
     Number.isFinite(secPerPx) && secPerPx > 0 ? secPerPx : 0.01;
   const raw = safeStart - safeDelta * safeRate;
-  return Math.max(0, Math.min(safeTotal, raw));
+  return Math.max(safeMin, Math.min(safeTotal, raw));
 }
 
 /** 計算單一 MIDI 樂譜行的完整繪製資料（小節線、拍號、拍點、音符／休止符、連結線、符槓、簡譜對齊點） */

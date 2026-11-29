@@ -248,4 +248,33 @@ describe('analyzeShadowNotes 與 summarizeShadowPass', () => {
     expect(stackedRes[0]!.status).toBe('ok');
     expect(stackedRes[0]!.medianCents).toBe(0);
   });
+
+  it('seekStartSec 落在某音中間時排除該音計分，s == noteStart 與後續完整音照常計分', () => {
+    const targets = [
+      { start: 0.0, dur: 1.0, midi: 69 },
+      { start: 1.0, dur: 1.0, midi: 69 },
+    ];
+    const frames: PitchFrame[] = [
+      ...makeFrames(0.15, 0.95, 0.02, () => ({ hz: 440, db: -20 })),
+      ...makeFrames(1.15, 1.95, 0.02, () => ({ hz: 440, db: -20 })),
+    ];
+
+    // 起播點 0.37 落在第 0 音 [0, 1.0) 中間 → 第 0 音不計分，第 1 音照常計分
+    const resMid = analyzeNotes(targets, frames, { seekStartSec: 0.37 });
+    expect(resMid[0]!.direction).toBeNull();
+    expect(resMid[0]!.medianCents).toBeNull();
+    expect(resMid[0]!.sung).toBe(false);
+    expect(resMid[1]!.direction).toBe('ok');
+    expect(resMid[1]!.sung).toBe(true);
+
+    const shadowMid = analyzeShadowNotes(targets, frames, { seekStartSec: 0.37 });
+    expect(shadowMid[0]!.status).toBe('unsung');
+    expect(shadowMid[0]!.medianCents).toBeNull();
+    expect(shadowMid[1]!.status).toBe('ok');
+
+    // 起播點剛好等於 noteStart (0.0) → 不排除
+    const resExact = analyzeNotes(targets, frames, { seekStartSec: 0.0 });
+    expect(resExact[0]!.direction).toBe('ok');
+    expect(resExact[1]!.direction).toBe('ok');
+  });
 });

@@ -27,6 +27,10 @@ import {
 import { useOptionalAudioEngine } from '../AudioContext';
 import { setPlaybackActive } from '../../state/swUpdate';
 import { KaraokeLyricsCanvas } from './KaraokeLyricsCanvas';
+import {
+  KaraokeSeekBar,
+  type KaraokeSeekBarHandle,
+} from './KaraokeSeekBar';
 import { resolveFileInputAccept } from '../fileAccept';
 
 export interface KaraokePageProps {
@@ -108,9 +112,7 @@ export function KaraokePage({
   const loadSeqRef = useRef(0);
   const canvasElRef = useRef<HTMLCanvasElement | null>(null);
   const lyricsCanvasRef = useRef<KaraokeLyricsCanvas | null>(null);
-  const seekInputRef = useRef<HTMLInputElement | null>(null);
-  const elapsedElRef = useRef<HTMLSpanElement | null>(null);
-  const isSeekingRef = useRef(false);
+  const seekBarRef = useRef<KaraokeSeekBarHandle | null>(null);
   const rafRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const settingsRef = useRef<KaraokeSongSettings | null>(null);
@@ -192,16 +194,8 @@ export function KaraokePage({
     if (!player || !song || !st) return;
 
     const nowTime = player.time;
-    const dur = player.duration;
 
-    if (elapsedElRef.current) {
-      elapsedElRef.current.textContent = formatTimeMmSs(nowTime);
-    }
-    if (seekInputRef.current && !isSeekingRef.current && dur > 0) {
-      seekInputRef.current.value = String(
-        Math.round((nowTime / dur) * 1000),
-      );
-    }
+    seekBarRef.current?.setLiveTime(nowTime);
 
     lyricsCanvasRef.current?.draw({
       lines: song.lyrics.lines,
@@ -500,6 +494,16 @@ export function KaraokePage({
     }
   };
 
+  const handleSeek = useCallback(
+    (songSec: number) => {
+      const player = playerRef.current;
+      if (!player || durationSec <= 0) return;
+      player.seek(songSec);
+      drawFrame();
+    },
+    [drawFrame, durationSec],
+  );
+
   const handleDeleteSong = async (id: string) => {
     await songPackStore.delete(id);
     setConfirmDeleteId(null);
@@ -555,40 +559,19 @@ export function KaraokePage({
           />
         </div>
 
+        <div className="karaoke-seek-dock">
+          <KaraokeSeekBar
+            ref={seekBarRef}
+            durationSec={durationSec}
+            speedPercent={songSettings.speedPercent}
+            lyricsOffsetSec={songSettings.lyricsOffsetSec}
+            lines={activeSong.lyrics.lines}
+            onSeek={handleSeek}
+          />
+        </div>
+
         <div className="karaoke-side">
         <section className="karaoke-transport" aria-label="播放控制">
-          <div className="karaoke-seek-row">
-            <span ref={elapsedElRef} className="karaoke-time">
-              0:00
-            </span>
-            <input
-              ref={seekInputRef}
-              type="range"
-              className="karaoke-seek-slider"
-              aria-label="播放進度"
-              min={0}
-              max={1000}
-              defaultValue={0}
-              onPointerDown={() => {
-                isSeekingRef.current = true;
-              }}
-              onPointerUp={() => {
-                isSeekingRef.current = false;
-              }}
-              onChange={(e) => {
-                const player = playerRef.current;
-                if (!player || durationSec <= 0) return;
-                const sec = (Number(e.target.value) / 1000) * durationSec;
-                player.seek(sec);
-                if (elapsedElRef.current) {
-                  elapsedElRef.current.textContent = formatTimeMmSs(sec);
-                }
-                drawFrame();
-              }}
-            />
-            <span className="karaoke-time">{formatTimeMmSs(durationSec)}</span>
-          </div>
-
           <div className="karaoke-play-row">
             <button
               type="button"

@@ -6,9 +6,11 @@ import {
   computeSeekLyricTicks,
   computeVocalStartSeekInfo,
   findBarAtPassSec,
+  findClippedNoteIndices,
   findLyricPreviewAtPassSec,
   findPassWindowForLoopCheck,
   formatSeekTime,
+  isNoteClippedBySeekStart,
   normalizeMidiLoopBars,
   passSecToSeekRatio,
   resolveMidiLoopRangeSec,
@@ -292,5 +294,28 @@ describe('midiSeek 進度拉桿小節／拍點換算與對齊', () => {
     expect(
       shouldLoopBack({ sec: 31.98, prevSec: 31.95, loopRange: range!, passStartSec: win2.start }),
     ).toEqual({ shouldLoop: true, targetAbsSec: 24.0 });
+  });
+
+  it('isNoteClippedBySeekStart 與 findClippedNoteIndices 判定起點切斷音', () => {
+    // 音符區間 [1.0, 2.0)
+    expect(isNoteClippedBySeekStart(1.0, 2.0, 1.37)).toBe(true); // s 在音中間 → 排除
+    expect(isNoteClippedBySeekStart(1.0, 2.0, 1.0)).toBe(false); // s == noteStart → 不排除
+    expect(isNoteClippedBySeekStart(1.0, 2.0, 0.5)).toBe(false); // s 在音之前 → 不排除
+    expect(isNoteClippedBySeekStart(1.0, 2.0, 2.0)).toBe(false); // s == noteEnd → 不排除
+    expect(isNoteClippedBySeekStart(1.0, 2.0, 2.5)).toBe(false); // s 在音之後 → 不排除
+    expect(isNoteClippedBySeekStart(1.0, 2.0, null)).toBe(false);
+
+    const notes = [
+      { start: 0.0, dur: 0.5 },
+      { start: 0.5, dur: 0.5 },
+      { start: 1.0, dur: 0.5 },
+    ];
+    // s = 0.75 落在第 1 音 [0.5, 1.0) 中間
+    const clippedMid = findClippedNoteIndices(notes, 0.75);
+    expect([...clippedMid]).toEqual([1]);
+
+    // s = 0.5 剛好等於第 1 音起點 → 不排除任何音
+    const clippedExact = findClippedNoteIndices(notes, 0.5);
+    expect([...clippedExact]).toEqual([]);
   });
 });

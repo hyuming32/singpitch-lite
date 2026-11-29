@@ -63,7 +63,7 @@ cover='''<div class="cover">
 <div class="feat"><b>MIDI 歌曲練唱</b><span>分軌伴奏混音、小節與拍點樂譜、進度拉桿、歌詞逐字變色。</span></div>
 <div class="feat"><b>練習紀錄</b><span>每天練了什麼、練到哪個調、幾遍幾分鐘，可匯出 CSV。</span></div>
 </div>
-<div class="foot"><span>網址：https://sing.fun2young.com</span><span>手冊版本 2026-11-28 · Safari／Chrome／Edge</span></div>
+<div class="foot"><span>網址：https://sing.fun2young.com</span><span>手冊版本 2026-11-29 · Safari／Chrome／Edge</span></div>
 </div>'''
 html=f'<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>SingPitch-Lite 使用手冊</title><style>{css}</style></head><body>{cover}{body}</body></html>'
 open('manual.html','w',encoding='utf-8').write(html)

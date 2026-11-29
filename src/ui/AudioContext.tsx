@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { AudioEngine } from '../audio/engine';
+import { setPlaybackActive } from '../state/swUpdate';
 
 const AudioEngineContext = createContext<AudioEngine | null>(null);
 
@@ -12,8 +13,18 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const engine = engineRef.current;
+    if (!engine) return;
+    const unsubPos = engine.onPosition((_sec, playing) => {
+      setPlaybackActive('practice', playing);
+    });
+    const unsubEnd = engine.onEnded(() => {
+      setPlaybackActive('practice', false);
+    });
     return () => {
-      engine?.dispose();
+      unsubPos();
+      unsubEnd();
+      setPlaybackActive('practice', false);
+      engine.dispose();
       engineRef.current = null;
     };
   }, []);

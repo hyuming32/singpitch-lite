@@ -25,6 +25,7 @@ import {
   type SongPackStore,
 } from '../../state/songPackStore';
 import { useOptionalAudioEngine } from '../AudioContext';
+import { setPlaybackActive } from '../../state/swUpdate';
 import { KaraokeLyricsCanvas } from './KaraokeLyricsCanvas';
 import { resolveFileInputAccept } from '../fileAccept';
 
@@ -88,6 +89,13 @@ export function KaraokePage({
   const [loadingProgress, setLoadingProgress] = useState<number>(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
+
+  useEffect(() => {
+    setPlaybackActive('karaoke', isPlaying);
+    return () => {
+      setPlaybackActive('karaoke', false);
+    };
+  }, [isPlaying]);
   const [durationSec, setDurationSec] = useState(0);
   const [songSettings, setSongSettings] = useState<KaraokeSongSettings | null>(
     null,

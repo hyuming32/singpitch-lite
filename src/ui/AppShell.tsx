@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { PracticeLogEntry } from '../core/practiceLog';
 import { createLyricsStore } from '../state/lyricsStore';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../state/midiLibrary';
 import { createPracticeLogStore } from '../state/practiceLogStore';
 import { createSongPackStore } from '../state/songPackStore';
+import { getSwUpdateController } from '../state/swUpdate';
 import {
   loadSettings,
   saveSettings,
@@ -27,6 +28,7 @@ import { PracticeLogPage } from './log/PracticeLogPage';
 import { MidiPage, type MidiPracticeSource } from './midi/MidiPage';
 import { PatternMenu } from './PatternMenu';
 import { PracticePage } from './practice/PracticePage';
+import { UpdateBanner } from './UpdateBanner';
 
 const ACTIVE_PRACTICE_SESSION_KEY = 'singpitch-lite.active-practice.v1';
 
@@ -122,6 +124,12 @@ export function AppShell() {
     useState<MidiPracticeSource | null>(null);
   const [practiceMountSeq, setPracticeMountSeq] = useState(0);
   const [midiRestoreNotice, setMidiRestoreNotice] = useState<string | null>(null);
+  const swController = useMemo(() => getSwUpdateController(), []);
+  const swState = useSyncExternalStore(
+    swController.subscribe,
+    swController.getState,
+    swController.getState,
+  );
 
   const currentSession = readPracticeSession();
   const restoringMidi = shouldRestoreMidiPractice({
@@ -625,9 +633,16 @@ export function AppShell() {
                   </p>
                 )}
               </div>
+              <div className="modal-section">
+                <h3 className="modal-section-title">版本資訊</h3>
+                <p className="app-version-text">
+                  目前版本：<code>{swState.release}</code>
+                </p>
+              </div>
             </div>
           </div>
         )}
+        <UpdateBanner controller={swController} />
       </div>
     </AudioProvider>
   );

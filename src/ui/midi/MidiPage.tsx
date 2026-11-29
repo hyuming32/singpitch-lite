@@ -1,3 +1,7 @@
+import {
+  isSpeedOutsideRecommended,
+  SPEED_RECOMMEND_TEXT,
+} from '../../core/midiSpeed';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keyName, type Key } from '../../core/key';
 import type { KeyConfidence } from '../../core/keyDetect';
@@ -1045,7 +1049,7 @@ export function MidiPage({
               </div>
             </div>
 
-            {/* 4. 變速（10%–150%，每 5% 一格；低於 50% 只播旋律與節拍器） */}
+            {/* 4. 變速（25%–200%，每 5% 一格；建議 50%–125%） */}
             <div className="setting-row setting-row-stack">
               <div className="setting-row-inline-head">
                 <label className="setting-label" htmlFor="midi-speed-range">
@@ -1063,10 +1067,10 @@ export function MidiPage({
                   type="button"
                   className="stepper-btn"
                   aria-label="減慢 5%"
-                  disabled={songSettings.speedPercent <= 10}
+                  disabled={songSettings.speedPercent <= 25}
                   onClick={() =>
                     updateSongSettings({
-                      speedPercent: Math.max(10, Math.round(songSettings.speedPercent / 5) * 5 - 5),
+                      speedPercent: Math.max(25, Math.round(songSettings.speedPercent / 5) * 5 - 5),
                     })
                   }
                 >
@@ -1076,8 +1080,8 @@ export function MidiPage({
                   id="midi-speed-range"
                   className="setting-range"
                   type="range"
-                  min={10}
-                  max={150}
+                  min={25}
+                  max={200}
                   step={5}
                   value={songSettings.speedPercent}
                   onChange={(e) =>
@@ -1088,19 +1092,19 @@ export function MidiPage({
                   type="button"
                   className="stepper-btn"
                   aria-label="加快 5%"
-                  disabled={songSettings.speedPercent >= 150}
+                  disabled={songSettings.speedPercent >= 200}
                   onClick={() =>
                     updateSongSettings({
-                      speedPercent: Math.min(150, Math.round(songSettings.speedPercent / 5) * 5 + 5),
+                      speedPercent: Math.min(200, Math.round(songSettings.speedPercent / 5) * 5 + 5),
                     })
                   }
                 >
                   ＋
                 </button>
               </div>
-              {songSettings.speedPercent < 50 && (
+              {isSpeedOutsideRecommended(songSettings.speedPercent) && (
                 <p className="midi-speed-note" role="status">
-                  低於 50% 只播旋律與節拍器，伴奏會自動靜音。
+                  {SPEED_RECOMMEND_TEXT}
                 </p>
               )}
             </div>

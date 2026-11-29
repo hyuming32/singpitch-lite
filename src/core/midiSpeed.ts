@@ -1,6 +1,16 @@
-/** MIDI 練唱變速下限（%）：旋律與節拍器是即時合成，慢也不失真 */
-export const MIDI_SPEED_MIN = 10;
-/** MIDI 練唱變速上限（%） */
-export const MIDI_SPEED_MAX = 150;
-/** 低於這個速度（%）只播旋律與節拍器：伴奏錄音、合成伴奏、節奏組都靜音 */
-export const MIDI_FULL_MIX_MIN_SPEED = 50;
+/** MIDI 練唱與卡拉OK 共用的變速範圍（%） */
+export const MIDI_SPEED_MIN = 25;
+export const MIDI_SPEED_MAX = 200;
+/** 建議範圍（%）：超出時只提醒，不擋、不自動靜音 */
+export const SPEED_RECOMMENDED_MIN = 50;
+export const SPEED_RECOMMENDED_MAX = 125;
+
+export function isSpeedOutsideRecommended(speedPercent: number): boolean {
+  return (
+    speedPercent < SPEED_RECOMMENDED_MIN - 1e-6 ||
+    speedPercent > SPEED_RECOMMENDED_MAX + 1e-6
+  );
+}
+
+export const SPEED_RECOMMEND_TEXT =
+  '建議 50%–125%，超出這個範圍音質可能變差';

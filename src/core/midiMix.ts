@@ -1,4 +1,4 @@
-import { MIDI_SPEED_MIN } from './midiSpeed';
+import { MIDI_SPEED_MAX, MIDI_SPEED_MIN } from './midiSpeed';
 import type {
   MidiMixerSettings,
   MidiSongSettings,
@@ -567,7 +567,7 @@ export function buildMidiMixLayers(
   );
   const speedPercent = Math.max(
     MIDI_SPEED_MIN,
-    Math.min(150, sanitizeSpeedValue(opts.speedPercent)),
+    Math.min(MIDI_SPEED_MAX, sanitizeSpeedValue(opts.speedPercent)),
   );
   const speedFactor = speedPercent / 100;
   const repeats = Math.max(1, Math.round(opts.repeats ?? 1));

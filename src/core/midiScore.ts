@@ -1,4 +1,4 @@
-import { MIDI_SPEED_MIN } from './midiSpeed';
+import { MIDI_SPEED_MAX, MIDI_SPEED_MIN } from './midiSpeed';
 import type { MidiAsset, MidiNote, MidiTrack } from './midi';
 import {
   extractMelodyNotes,
@@ -483,7 +483,7 @@ export function buildQuantizedMidiBars(
   const pitchShift = transposeSemitones + displayTranspose;
   const speedPercent = Math.max(
     MIDI_SPEED_MIN,
-    Math.min(150, sanitizeSpeedValue(opts.speedPercent)),
+    Math.min(MIDI_SPEED_MAX, sanitizeSpeedValue(opts.speedPercent)),
   );
   const speedFactor = speedPercent / 100;
 

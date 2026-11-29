@@ -1,3 +1,7 @@
+import {
+  isSpeedOutsideRecommended,
+  SPEED_RECOMMEND_TEXT,
+} from '../../core/midiSpeed';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KaraokePlayer, type SongMode } from '../../audio/karaoke/player';
 import { isSongPack } from '../../core/songPack';
@@ -9,7 +13,6 @@ import {
   clampVolumePercent,
   KARAOKE_SPEED_MAX,
   KARAOKE_SPEED_MIN,
-  KARAOKE_SPEED_WARN_BELOW,
   KARAOKE_SPEED_STEP,
   KARAOKE_TRANSPOSE_MAX,
   KARAOKE_TRANSPOSE_MIN,
@@ -675,9 +678,9 @@ export function KaraokePage({
                 updateSongSettings({ speedPercent: Number(e.target.value) })
               }
             />
-            {songSettings.speedPercent < KARAOKE_SPEED_WARN_BELOW && (
+            {isSpeedOutsideRecommended(songSettings.speedPercent) && (
               <span className="karaoke-speed-warn" role="status">
-                低於 50% 音質會明顯變差，不建議
+                {SPEED_RECOMMEND_TEXT}
               </span>
             )}
           </label>

@@ -6709,7 +6709,7 @@ button:disabled {
   font-size: 17px;
 }
 
-/* V1.3：很慢速度時的提醒 */
+/* V1.4：速度超出建議範圍 50–125% 的提醒 */
 .karaoke-speed-warn,
 .midi-speed-note {
   display: block;

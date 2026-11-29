@@ -1,8 +1,4 @@
-import {
-  MIDI_FULL_MIX_MIN_SPEED,
-  MIDI_SPEED_MAX,
-  MIDI_SPEED_MIN,
-} from '../../core/midiSpeed';
+import { MIDI_SPEED_MAX, MIDI_SPEED_MIN } from '../../core/midiSpeed';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   analyzeShadowNotes,
@@ -106,7 +102,6 @@ import {
   repeatsPerKeyToCount,
   resolveVoiceDisplay,
   stepBpm,
-  BPM_MAX,
   toExerciseOptions,
   type PracticeModeOption,
   type PracticeSettings,
@@ -673,16 +668,8 @@ export function PracticePage({
     ? (midiMetronomeOverride ?? (rhythmActive ? false : settings.metronome))
     : settings.metronome;
 
-  // 變速低於 50%：只播旋律與節拍器（伴奏錄音拉太慢音質差，合成伴奏也一起關）
-  const midiMelodyOnly =
-    isMidiMode &&
-    (midiSource?.songSettings.speedPercent ?? 100) < MIDI_FULL_MIX_MIN_SPEED;
-  const midiMelodyOnlyRef = useRef(midiMelodyOnly);
-  midiMelodyOnlyRef.current = midiMelodyOnly;
-
   const hasAccompOrRhythmEnabled =
     isMidiMode &&
-    !midiMelodyOnly &&
     Boolean(
       (midiMixLayers?.hasAccompTracks &&
         midiMixer.accompEnabled &&
@@ -1320,16 +1307,14 @@ export function PracticePage({
       const vocalGain = midiMixer.vocalEnabled
         ? midiMixer.vocalVolume / 100
         : 0;
-      const accompGain =
-        midiMixer.accompEnabled && !midiMelodyOnly
-          ? midiMixer.accompVolume / 100
-          : 0;
-      const rhythmGain =
-        midiMixer.rhythmEnabled && !midiMelodyOnly
-          ? midiMixer.rhythmVolume / 100
-          : 0;
+      const accompGain = midiMixer.accompEnabled
+        ? midiMixer.accompVolume / 100
+        : 0;
+      const rhythmGain = midiMixer.rhythmEnabled
+        ? midiMixer.rhythmVolume / 100
+        : 0;
       const backingGain =
-        hasBackingTrack && (midiMixer.backingEnabled ?? true) && !midiMelodyOnly
+        hasBackingTrack && (midiMixer.backingEnabled ?? true)
           ? (midiMixer.backingVolume ?? 80) / 100
           : 0;
       engine.setGain('melody', vocalGain);
@@ -1348,7 +1333,6 @@ export function PracticePage({
     engine,
     hasBackingTrack,
     isMidiMode,
-    midiMelodyOnly,
     midiMixer,
     settings.singPianoVolume,
   ]);
@@ -1809,9 +1793,9 @@ export function PracticePage({
 
   function applyBpmChange(nextRaw: number) {
     if (isMidiMode && midiBuild?.res) {
-      // MIDI 不受 40 BPM 下限限制，只受變速 10–150% 限制
+      // MIDI 不受 40–208 BPM 限制，只受變速 25–200% 限制
       const rawBpm = Number.isFinite(nextRaw)
-        ? Math.round(Math.min(BPM_MAX, Math.max(1, nextRaw)) * 10) / 10
+        ? Math.round(Math.max(1, nextRaw) * 10) / 10
         : midiBuild.res.effectiveBpm;
       const nextSpeed = (rawBpm / midiBuild.res.baseBpm) * 100;
       applyMidiSpeedChange(nextSpeed);
@@ -1937,22 +1921,17 @@ export function PracticePage({
           : 0;
         engine.setGain('melody', vocalGain);
         engine.setGain('melodySing', vocalGain);
-        const melodyOnly = midiMelodyOnlyRef.current;
         engine.setGain(
           'accomp',
-          midiMixer.accompEnabled && !melodyOnly
-            ? midiMixer.accompVolume / 100
-            : 0,
+          midiMixer.accompEnabled ? midiMixer.accompVolume / 100 : 0,
         );
         engine.setGain(
           'rhythm',
-          midiMixer.rhythmEnabled && !melodyOnly
-            ? midiMixer.rhythmVolume / 100
-            : 0,
+          midiMixer.rhythmEnabled ? midiMixer.rhythmVolume / 100 : 0,
         );
         engine.setGain(
           'backing',
-          hasBackingTrack && (midiMixer.backingEnabled ?? true) && !melodyOnly
+          hasBackingTrack && (midiMixer.backingEnabled ?? true)
             ? (midiMixer.backingVolume ?? 80) / 100
             : 0,
         );

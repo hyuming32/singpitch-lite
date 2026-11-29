@@ -59,10 +59,10 @@ describe('karaokeSettings 個人設定讀寫與夾限', () => {
     expect(clampTransposeSemitones(10)).toBe(6);
     expect(clampTransposeSemitones(2.4)).toBe(2);
 
-    expect(clampSpeedPercent(20)).toBe(20);
-    expect(clampSpeedPercent(5)).toBe(10);
-    expect(clampSpeedPercent(200)).toBe(150);
-    expect(clampSpeedPercent(114)).toBe(110);
+    expect(clampSpeedPercent(20)).toBe(25);
+    expect(clampSpeedPercent(300)).toBe(200);
+    expect(clampSpeedPercent(200)).toBe(200);
+    expect(clampSpeedPercent(114)).toBe(115);
 
     expect(clampLyricsOffsetSec(0.1 + 0.2)).toBe(0.3);
     expect(clampLyricsOffsetSec(-99)).toBe(-30);

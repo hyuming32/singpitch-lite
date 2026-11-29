@@ -44,7 +44,8 @@ interface TransportBarProps {
   onToggleMetronome: () => void;
   onBpmStep: (delta: -1 | 1) => void;
   onBpmChange: (bpm: number) => void;
-  onBpmReset: () => void;
+  /** 舊版長按 BPM 數字回到預設速度；V1.2 起長按改成輸入小數，保留參數相容 */
+  onBpmReset?: () => void;
   onBpmEditingChange?: (editing: boolean) => void;
   onTransposeStep: (delta: -1 | 1) => void;
   onTogglePiano: () => void;
@@ -153,7 +154,6 @@ export function TransportBar({
   onToggleMetronome,
   onBpmStep,
   onBpmChange,
-  onBpmReset,
   onBpmEditingChange,
   onTransposeStep,
   onTogglePiano,
@@ -173,6 +173,7 @@ export function TransportBar({
   const [showTransposeTip, setShowTransposeTip] = useState(false);
   const [showPianoHint, setShowPianoHint] = useState(() => !readPianoHintSeen());
   const [centerWidth, setCenterWidth] = useState(0);
+  const [bpmArmed, setBpmArmed] = useState(false);
 
   const centerRef = useRef<HTMLDivElement | null>(null);
   const bpmPressTimerRef = useRef<number | null>(null);
@@ -249,6 +250,8 @@ export function TransportBar({
     };
   }, []);
 
+  // 節拍器鈕：短按開關節拍器；長按（放手時）開啟小數輸入框。
+  // 放手時才 focus，iOS 才會跳出鍵盤（計時器內 focus 不算使用者手勢）。
   function startBpmLongPress() {
     if (bpmEdit.editing) return;
     bpmLongPressedRef.current = false;
@@ -258,7 +261,7 @@ export function TransportBar({
     bpmPressTimerRef.current = window.setTimeout(() => {
       bpmPressTimerRef.current = null;
       bpmLongPressedRef.current = true;
-      onBpmReset();
+      setBpmArmed(true);
     }, LONG_PRESS_MS);
   }
 
@@ -267,6 +270,20 @@ export function TransportBar({
       window.clearTimeout(bpmPressTimerRef.current);
       bpmPressTimerRef.current = null;
     }
+  }
+
+  function releaseBpmPress() {
+    cancelBpmLongPress();
+    if (bpmLongPressedRef.current) {
+      setBpmArmed(false);
+      bpmEdit.startEdit();
+    }
+  }
+
+  function abortBpmPress() {
+    cancelBpmLongPress();
+    bpmLongPressedRef.current = false;
+    setBpmArmed(false);
   }
 
   function startTransposeLongPress() {
@@ -366,18 +383,12 @@ export function TransportBar({
         </span>
       )}
 
-      <MetronomeIcon
-        enabled={metronome}
-        playing={playing}
-        bpm={bpm}
-        firstBeat={firstBeat}
-        isTablet={isTablet}
-        getSec={getSec}
-        onToggle={onToggleMetronome}
-      />
-
-      {/* 速度組 */}
-      <div className="tb-pill-group tb-bpm-group">
+      {/* 節拍器組：− [節拍器＋BPM] ＋；短按開關、長按輸入小數 */}
+      <div
+        className={`tb-pill-group tb-bpm-group tb-metro-group ${
+          metronome ? 'is-on' : 'is-off'
+        }`}
+      >
         <button
           type="button"
           className="tb-btn tb-step-btn"
@@ -388,42 +399,48 @@ export function TransportBar({
         >
           −
         </button>
-        <span
-          className={`tb-bpm-value ${bpmEdit.editing ? 'is-editing' : ''}`}
-          title="點此輸入速度，長按回到選單設定的速度"
-          role={bpmEdit.editing ? undefined : 'button'}
-          tabIndex={bpmEdit.editing ? undefined : 0}
-          aria-label={
-            bpmEdit.editing
-              ? undefined
-              : `速度 ${formatBpm(bpm)} BPM，點此直接輸入`
-          }
-          onPointerDown={startBpmLongPress}
-          onPointerUp={cancelBpmLongPress}
-          onPointerLeave={cancelBpmLongPress}
-          onPointerCancel={cancelBpmLongPress}
-          onClick={() => {
-            if (bpmEdit.editing) return;
-            if (bpmLongPressedRef.current) {
-              bpmLongPressedRef.current = false;
-              return;
-            }
-            bpmEdit.startEdit();
-          }}
-          onKeyDown={(e) => {
-            if (!bpmEdit.editing && (e.key === 'Enter' || e.key === ' ')) {
-              e.preventDefault();
-              bpmEdit.startEdit();
-            }
-          }}
-        >
-          {bpmEdit.editing ? (
+        {bpmEdit.editing ? (
+          <span className="tb-metro-bpm is-editing">
             <input {...bpmEdit.inputProps} className="tb-bpm-input" />
-          ) : (
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`tb-metro-bpm ${metronome ? 'is-on' : 'is-off'} ${
+              bpmArmed ? 'is-armed' : ''
+            }`}
+            aria-label={`節拍器（${metronome ? '開' : '關'}），速度 ${formatBpm(
+              bpm,
+            )} BPM；短按開關，長按輸入速度`}
+            aria-pressed={metronome}
+            title="短按：開關節拍器；長按：輸入速度（可到小數 1 位）"
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={startBpmLongPress}
+            onPointerUp={releaseBpmPress}
+            onPointerLeave={abortBpmPress}
+            onPointerCancel={abortBpmPress}
+            onClick={() => {
+              if (bpmLongPressedRef.current) {
+                bpmLongPressedRef.current = false;
+                return;
+              }
+              onToggleMetronome();
+            }}
+          >
+            <MetronomeIcon
+              bare
+              size={isTablet ? 30 : 20}
+              enabled={metronome}
+              playing={playing}
+              bpm={bpm}
+              firstBeat={firstBeat}
+              isTablet={isTablet}
+              getSec={getSec}
+              onToggle={onToggleMetronome}
+            />
             <strong className="tb-bpm-num">{formatBpm(bpm)}</strong>
-          )}
-          <span className="tb-bpm-unit">BPM</span>
-        </span>
+          </button>
+        )}
         <button
           type="button"
           className="tb-btn tb-step-btn"
@@ -475,34 +492,6 @@ export function TransportBar({
           ＋
         </button>
       </div>
-
-      {/* 演唱八度位移鈕（僅 MIDI 模式顯示） */}
-      {showSungOctaveButton && onCycleSungOctave && (
-        <button
-          type="button"
-          className={`tb-btn tb-sung-octave-btn ${
-            sungOctaveShift !== 0 ? 'is-active' : ''
-          }`}
-          aria-label={`黃線：${formatSungOctaveLabel(sungOctaveShift)}`}
-          title="切換黃線演唱八度（原高／8va 唱低八度／8vb 唱高八度）"
-          onClick={onCycleSungOctave}
-        >
-          {`黃線：${formatSungOctaveLabel(sungOctaveShift)}`}
-        </button>
-      )}
-
-      {/* 混音鈕（僅 MIDI 模式顯示） */}
-      {showMixerButton && onToggleMixer && (
-        <button
-          type="button"
-          className={`tb-btn tb-mixer-btn ${mixerOpen ? 'is-active' : ''}`}
-          aria-label="混音"
-          aria-expanded={mixerOpen}
-          onClick={onToggleMixer}
-        >
-          混音
-        </button>
-      )}
 
       {/* A–B 段落重複按鈕（僅 MIDI 模式顯示） */}
       {showAbLoop && onToggleLoopA && onToggleLoopB && (
@@ -569,6 +558,35 @@ export function TransportBar({
         </div>
       )}
 
+      {/* 演唱八度位移鈕（僅 MIDI 模式顯示） */}
+      {showSungOctaveButton && onCycleSungOctave && (
+        <button
+          type="button"
+          className={`tb-btn tb-sung-octave-btn ${
+            sungOctaveShift !== 0 ? 'is-active' : ''
+          }`}
+          aria-label={`黃線：${formatSungOctaveLabel(sungOctaveShift)}`}
+          title="切換黃線演唱八度（原高／8va 唱低八度／8vb 唱高八度）"
+          onClick={onCycleSungOctave}
+        >
+          <span className="tb-sung-prefix">黃線：</span>
+          {formatSungOctaveLabel(sungOctaveShift)}
+        </button>
+      )}
+
+      {/* 混音鈕（僅 MIDI 模式顯示） */}
+      {showMixerButton && onToggleMixer && (
+        <button
+          type="button"
+          className={`tb-btn tb-mixer-btn ${mixerOpen ? 'is-active' : ''}`}
+          aria-label="混音"
+          aria-expanded={mixerOpen}
+          onClick={onToggleMixer}
+        >
+          混音
+        </button>
+      )}
+
       {/* 鋼琴指示燈開關 */}
       <div className="tb-piano-wrap">
         {showPianoHint && (
@@ -623,7 +641,9 @@ export function TransportBar({
           style={{ height: `${barHeight}px` }}
         >
           <div className="transport-portrait-row1">{primaryButtons}</div>
-          <div className="transport-portrait-row2">{secondaryControls}</div>
+          <div className="transport-portrait-row2">
+            <div className="tb-secondary-scroll">{secondaryControls}</div>
+          </div>
         </footer>
       </>
     );
@@ -646,7 +666,9 @@ export function TransportBar({
         </span>
       </div>
 
-      <div className="transport-right">{secondaryControls}</div>
+      <div className="transport-right">
+        <div className="tb-secondary-scroll">{secondaryControls}</div>
+      </div>
     </footer>
   );
 }

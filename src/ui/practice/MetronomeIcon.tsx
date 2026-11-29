@@ -9,6 +9,10 @@ export interface MetronomeIconProps {
   /** 取得目前外插播放秒數 */
   getSec: () => number;
   onToggle: () => void;
+  /** 只畫圖示（不包按鈕），給「− [節拍器 BPM] ＋」組合按鈕使用 */
+  bare?: boolean;
+  /** bare 模式的圖示高度（px） */
+  size?: number;
 }
 
 const OFF_COLOR = '#4b5870';
@@ -60,6 +64,8 @@ export function MetronomeIcon({
   isTablet,
   getSec,
   onToggle,
+  bare = false,
+  size,
 }: MetronomeIconProps) {
   const pendulumRef = useRef<SVGGElement | null>(null);
   const topDotRef = useRef<SVGCircleElement | null>(null);
@@ -113,6 +119,63 @@ export function MetronomeIcon({
 
   const initialAngle = enabled ? metronomeAngle(getSec(), firstBeat, bpm) : 0;
 
+  const svgH = size ?? (isTablet ? 50 : 31);
+  const svgW = Math.round((svgH * 24) / 30);
+
+  const svg = (
+    <svg
+      className="metro-svg"
+      width={svgW}
+      height={svgH}
+      viewBox="0 0 24 30"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* 梯形外框 */}
+      <path
+        d="M8 3.5 L16 3.5 L20.5 27 L3.5 27 Z"
+        stroke={frameStroke}
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+        fill="none"
+      />
+      <line
+        x1={12}
+        y1={6}
+        x2={12}
+        y2={25}
+        stroke={frameStroke}
+        strokeOpacity={enabled ? 0.35 : 0.25}
+        strokeWidth={1}
+        strokeDasharray="1.8 1.8"
+      />
+      <path
+        d="M8.6 27 A3.4 3.4 0 0 1 15.4 27"
+        stroke={frameStroke}
+        strokeWidth={1.3}
+        fill="none"
+      />
+      <g ref={pendulumRef} transform={`rotate(${initialAngle} 12 26)`}>
+        <line
+          x1={12}
+          y1={26}
+          x2={12}
+          y2={4.5}
+          stroke={rodStroke}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+        />
+        <rect x={9.4} y={wY} width={5.2} height={3.4} rx={0.8} fill={weightFill} />
+        <circle ref={topDotRef} cx={12} cy={4.5} r={1.4} fill={weightFill} />
+        <circle cx={12} cy={26} r={1.3} fill={rodStroke} />
+      </g>
+    </svg>
+  );
+
+  if (bare) {
+    return <span className="metro-glyph">{svg}</span>;
+  }
+
   return (
     <button
       type="button"
@@ -123,70 +186,7 @@ export function MetronomeIcon({
       aria-pressed={enabled}
       onClick={onToggle}
     >
-      <svg
-        className="metro-svg"
-        width={isTablet ? 40 : 25}
-        height={isTablet ? 50 : 31}
-        viewBox="0 0 24 30"
-        fill="none"
-        aria-hidden="true"
-      >
-        {/* 梯形外框 */}
-        <path
-          d="M8 3.5 L16 3.5 L20.5 27 L3.5 27 Z"
-          stroke={frameStroke}
-          strokeWidth={1.6}
-          strokeLinejoin="round"
-          fill="none"
-        />
-        {/* 中央淡虛線 */}
-        <line
-          x1={12}
-          y1={6}
-          x2={12}
-          y2={25}
-          stroke={frameStroke}
-          strokeOpacity={enabled ? 0.35 : 0.25}
-          strokeWidth={1}
-          strokeDasharray="1.8 1.8"
-        />
-        {/* 底部支點半圓 */}
-        <path
-          d="M8.6 27 A3.4 3.4 0 0 1 15.4 27"
-          stroke={frameStroke}
-          strokeWidth={1.3}
-          fill="none"
-        />
-
-        {/* 擺桿群組：以支點 (12, 26) 為中心旋轉 */}
-        <g ref={pendulumRef} transform={`rotate(${initialAngle} 12 26)`}>
-          <line
-            x1={12}
-            y1={26}
-            x2={12}
-            y2={4.5}
-            stroke={rodStroke}
-            strokeWidth={1.5}
-            strokeLinecap="round"
-          />
-          <rect
-            x={9.4}
-            y={wY}
-            width={5.2}
-            height={3.4}
-            rx={0.8}
-            fill={weightFill}
-          />
-          <circle
-            ref={topDotRef}
-            cx={12}
-            cy={4.5}
-            r={1.4}
-            fill={weightFill}
-          />
-          <circle cx={12} cy={26} r={1.3} fill={rodStroke} />
-        </g>
-      </svg>
+      {svg}
     </button>
   );
 }

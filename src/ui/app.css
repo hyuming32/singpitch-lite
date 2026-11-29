@@ -6514,3 +6514,160 @@ button:disabled {
   font-size: 11px;
   opacity: 0.6;
 }
+
+/* ==========================================================================
+   V1.2 播放列：節拍器組「− [節拍器 BPM] ＋」與次要控制可橫向捲動
+   ========================================================================== */
+
+/* 中間的節拍器鈕：圖示＋目前 BPM；短按開關，長按輸入小數 */
+.tb-metro-bpm {
+  position: relative;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease;
+}
+
+.tb-metro-bpm::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 100%;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.tb-metro-bpm.is-editing {
+  cursor: text;
+  padding: 0 3px;
+}
+
+.tb-metro-bpm.is-off .tb-bpm-num {
+  color: var(--text-muted);
+}
+
+.tb-metro-bpm.is-on .tb-bpm-num {
+  color: var(--text);
+}
+
+.tb-metro-bpm.is-armed {
+  background-color: var(--blue-bg);
+}
+
+.tb-metro-group.is-on {
+  border-color: rgba(76, 164, 255, 0.55);
+}
+
+.metro-glyph {
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.tb-metro-bpm .tb-bpm-num {
+  min-width: 4.4ch;
+}
+
+/* 次要控制：放不下時橫向捲動，不再把 B／鋼琴燈擠出畫面 */
+.transport-right {
+  position: relative;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.tb-secondary-scroll {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.tb-secondary-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tb-secondary-scroll > * {
+  flex-shrink: 0;
+}
+
+.transport-bar.is-tablet .tb-secondary-scroll {
+  gap: 10px;
+}
+
+/* 提示泡泡改以外層（不捲動）為定位基準，避免被捲動區裁掉 */
+.tb-secondary-scroll .tb-piano-wrap,
+.tb-secondary-scroll .tb-transpose-value {
+  position: static;
+}
+
+.transport-portrait-row2 .tb-secondary-scroll {
+  flex: 1;
+}
+
+.transport-portrait-row2 .tb-bpm-group {
+  flex: 0 0 auto;
+  min-width: auto;
+}
+
+/* iPhone 橫放：播放列收窄，讓 A–B 與鋼琴燈都放得下 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .transport-bar:not(.is-portrait):not(.is-tablet) {
+    gap: 6px;
+  }
+
+  .transport-bar:not(.is-portrait):not(.is-tablet) .transport-left,
+  .transport-bar:not(.is-portrait):not(.is-tablet) .tb-secondary-scroll {
+    gap: 4px;
+  }
+
+  .transport-bar:not(.is-portrait):not(.is-tablet) .tb-btn-nav {
+    width: 44px;
+  }
+
+  .transport-bar:not(.is-portrait):not(.is-tablet) .tb-btn-primary {
+    width: 64px;
+  }
+
+  .transport-bar:not(.is-portrait):not(.is-tablet) .tb-repeat-icon {
+    display: none;
+  }
+
+  .transport-bar:not(.is-portrait):not(.is-tablet) .tb-sung-octave-btn {
+    padding: 0 8px;
+  }
+
+  /* 「黃線：」字樣改成一小段黃線 */
+  .transport-bar:not(.is-portrait):not(.is-tablet) .tb-sung-prefix {
+    display: inline-block;
+    width: 12px;
+    height: 3px;
+    margin-right: 5px;
+    border-radius: 2px;
+    background-color: #f2c94c;
+    font-size: 0;
+    overflow: hidden;
+    vertical-align: middle;
+  }
+}

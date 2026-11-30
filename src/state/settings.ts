@@ -4,6 +4,7 @@ import { RANGES } from '../core/notes';
 import { clefForRange, type Clef } from '../core/staff';
 import { displayNoteName } from '../ui/noteLabel';
 import { BUILTIN_PATTERNS, parseJianpu, type PatternDef } from '../core/patterns';
+import { findPattern, patternExists } from './customPatterns';
 
 export const SETTINGS_STORAGE_KEY = 'singpitch-lite.settings.v1';
 
@@ -338,8 +339,7 @@ export function sanitizeSettings(raw: unknown): PracticeSettings {
   const obj = raw as Record<string, unknown>;
 
   const patternId =
-    typeof obj.patternId === 'string' &&
-    BUILTIN_PATTERNS.some((p) => p.id === obj.patternId)
+    typeof obj.patternId === 'string' && patternExists(obj.patternId)
       ? obj.patternId
       : DEFAULT_SETTINGS.patternId;
 
@@ -520,9 +520,7 @@ function getDefaultStorage(): StorageLike | undefined {
 export function ensureFeasibleStartTonic(
   settings: PracticeSettings,
 ): PracticeSettings {
-  const pat =
-    BUILTIN_PATTERNS.find((p) => p.id === settings.patternId) ??
-    BUILTIN_PATTERNS[0];
+  const pat = findPattern(settings.patternId);
   if (!pat) {
     return settings;
   }

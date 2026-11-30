@@ -108,7 +108,7 @@ export function AppShell() {
   const [clearLogStep, setClearLogStep] = useState<0 | 1 | 2>(0);
   const [clearLogNotice, setClearLogNotice] = useState(false);
   const [logReloadToken, setLogReloadToken] = useState(0);
-  const [customNoticeOpen, setCustomNoticeOpen] = useState(false);
+  const [newPatternSignal, setNewPatternSignal] = useState(0);
   const logStore = useMemo(() => createPracticeLogStore(), []);
   const midiStore = useMemo(() => createMidiStore(), []);
   const lyricsStore = useMemo(() => createLyricsStore(), []);
@@ -224,10 +224,7 @@ export function AppShell() {
   }, []);
 
   const handleShowCustomNotice = useCallback(() => {
-    setCustomNoticeOpen(true);
-    window.setTimeout(() => {
-      setCustomNoticeOpen(false);
-    }, 2400);
+    setNewPatternSignal((n) => n + 1);
   }, []);
 
   const handleStartMidiPractice = useCallback((source: MidiPracticeSource) => {
@@ -412,11 +409,6 @@ export function AppShell() {
                   : '練習紀錄'}
           </h1>
           <div className="mobile-topbar-actions">
-            {customNoticeOpen && (
-              <span className="mobile-toast" role="status">
-                第 6 步開放
-              </span>
-            )}
             {route === 'scale' && (
               <button
                 type="button"
@@ -453,8 +445,7 @@ export function AppShell() {
                 writePracticeSession({ mode: 'scale' });
                 navigateTo('practice');
               }}
-              customNoticeOpen={customNoticeOpen}
-              onShowCustomNotice={handleShowCustomNotice}
+              newPatternSignal={newPatternSignal}
             />
           )}
 

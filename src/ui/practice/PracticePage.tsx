@@ -38,7 +38,7 @@ import {
   shouldShowAccompSpeakerHint,
 } from '../../core/midiMix';
 import { hzToMidi, midiToHz, sungHzToDisplayMidi } from '../../core/notes';
-import { BUILTIN_PATTERNS } from '../../core/patterns';
+import { findPattern, useCustomPatterns } from '../../state/customPatterns';
 import {
   advanceSessionPlayback,
   completeSessionAtEnd,
@@ -438,11 +438,11 @@ export function PracticePage({
     rotationCtx,
   } = useMemo(() => resolvePracticeViewport(viewport), [viewport]);
 
+  const customPatterns = useCustomPatterns();
   const pattern = useMemo(
     () =>
-      BUILTIN_PATTERNS.find((p) => p.id === settings.patternId) ??
-      BUILTIN_PATTERNS[0]!,
-    [settings.patternId],
+      findPattern(settings.patternId, customPatterns),
+    [settings.patternId, customPatterns],
   );
   const songTitle = midiSource
     ? stripMidiExtension(midiSource.name)

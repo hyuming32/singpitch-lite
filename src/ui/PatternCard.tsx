@@ -35,6 +35,9 @@ export function PatternCard({
           {pattern.meter && pattern.meter !== '4/4' && (
             <span className="pattern-card-meter">{pattern.meter}</span>
           )}
+          {pattern.suggestedBpm !== undefined && (
+            <span className="pattern-card-meter">♩={pattern.suggestedBpm}</span>
+          )}
           <span className="pattern-card-chord">和弦 {pattern.chords}</span>
           <span className={`pattern-fit-badge ${fit.fits ? '' : 'is-out'}`}>
             {badgeText}
@@ -57,7 +60,15 @@ export function PatternCard({
       </div>
       <div className="pattern-card-bottom">
         <span className="pattern-card-name">{pattern.name}</span>
-        <span className="pattern-card-chord">和弦 {pattern.chords}</span>
+        <span className="pattern-card-chord">
+          {pattern.meter && pattern.meter !== '4/4' && (
+            <span className="pattern-card-meter">{pattern.meter}</span>
+          )}
+          {pattern.suggestedBpm !== undefined && (
+            <span className="pattern-card-meter">♩={pattern.suggestedBpm}</span>
+          )}
+          和弦 {pattern.chords}
+        </span>
       </div>
     </button>
   );

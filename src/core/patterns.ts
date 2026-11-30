@@ -34,6 +34,8 @@ export interface PatternDef {
   pickup?: number;
   /** 教材說明（顯示在圖案卡片上） */
   tip?: string;
+  /** 建議速度（選這個圖案時自動套用） */
+  suggestedBpm?: number;
 }
 
 /** 拍號資訊：barQ＝一小節幾個四分音符；clickQ＝一個「感覺拍」幾個四分音符 */

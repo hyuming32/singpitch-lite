@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { buildExercise, type Exercise } from '../core/exercise';
 import { keyName, type Key } from '../core/key';
-import { BUILTIN_PATTERNS } from '../core/patterns';
+import { findPattern } from '../state/customPatterns';
 import { toExerciseOptions, type PracticeSettings } from '../state/settings';
 import { useAudioEngine } from './AudioContext';
 import { JianpuLine } from './JianpuLine';
@@ -23,8 +23,7 @@ export function PracticeStub({ settings, onBack }: PracticeStubProps) {
 
   const pattern = useMemo(
     () =>
-      BUILTIN_PATTERNS.find((p) => p.id === settings.patternId) ??
-      BUILTIN_PATTERNS[0]!,
+      findPattern(settings.patternId),
     [settings.patternId],
   );
 

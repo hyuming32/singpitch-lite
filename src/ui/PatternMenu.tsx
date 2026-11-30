@@ -3,6 +3,22 @@ import { buildExercise } from '../core/exercise';
 import { displayNoteName } from './noteLabel';
 import { BUILTIN_PATTERNS, type PatternDef } from '../core/patterns';
 import {
+  addCustomPattern,
+  buildCustomPatternsExport,
+  customPatternsExportFileName,
+  deleteCustomPattern,
+  draftFromPattern,
+  emptyDraft,
+  findPattern,
+  importCustomPatterns,
+  isCustomPattern,
+  moveCustomPattern,
+  updateCustomPattern,
+  useCustomPatterns,
+  type CustomPatternDraft,
+} from '../state/customPatterns';
+import { PatternEditorSheet, type PatternEditorMode } from './PatternEditorSheet';
+import {
   MY_RANGE_NAME,
   formatBpm,
   getRangeBounds,
@@ -51,8 +67,15 @@ interface PatternMenuProps {
   settings: PracticeSettings;
   onUpdateSettings: (patch: Partial<PracticeSettings>) => void;
   onStartPractice: () => void;
-  customNoticeOpen: boolean;
-  onShowCustomNotice: () => void;
+  /** 每次加 1 就打開「新增圖案」（手機版頂端的＋） */
+  newPatternSignal?: number;
+}
+
+interface EditorState {
+  mode: PatternEditorMode;
+  /** 編輯「我的」圖案時的 id */
+  editId?: string;
+  draft: CustomPatternDraft;
 }
 
 /** 音階練習圖案選單（支援 iPad 橫放三欄與 iPhone 直立單欄版面） */
@@ -60,15 +83,38 @@ export function PatternMenu({
   settings,
   onUpdateSettings,
   onStartPractice,
-  customNoticeOpen,
-  onShowCustomNotice,
+  newPatternSignal = 0,
 }: PatternMenuProps) {
+  const customs = useCustomPatterns();
   const selectedPattern: PatternDef = useMemo(
-    () =>
-      BUILTIN_PATTERNS.find((p) => p.id === settings.patternId) ??
-      BUILTIN_PATTERNS[0]!,
-    [settings.patternId],
+    () => findPattern(settings.patternId, customs),
+    [settings.patternId, customs],
   );
+  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [cardMenuId, setCardMenuId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  function showToast(text: string) {
+    setToast(text);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+  }
+
+  function openNewEditor() {
+    setCardMenuId(null);
+    setEditor({ mode: 'new', draft: emptyDraft() });
+  }
+
+  useEffect(() => {
+    if (newPatternSignal > 0) {
+      openNewEditor();
+    }
+  }, [newPatternSignal]);
 
   const [activeCategory, setActiveCategory] = useState<string>(
     selectedPattern.category,
@@ -102,6 +148,9 @@ export function PatternMenu({
     onUpdateSettings({
       patternId: pat.id,
       ...(nextStart !== settings.startTonic ? { startTonic: nextStart } : {}),
+      ...(pat.suggestedBpm !== undefined && pat.suggestedBpm !== settings.bpm
+        ? { bpm: pat.suggestedBpm }
+        : {}),
     });
     if (!fit.fits) {
       setOutOfRangeNotice(true);
@@ -124,17 +173,83 @@ export function PatternMenu({
     for (const p of BUILTIN_PATTERNS) {
       counts[p.category] = (counts[p.category] ?? 0) + 1;
     }
+    counts['我的'] = customs.length;
     return counts;
-  }, []);
+  }, [customs]);
 
   const currentCategoryInfo =
     PATTERN_CATEGORIES.find((c) => c.id === activeCategory) ??
     PATTERN_CATEGORIES[0]!;
 
-  const visiblePatterns = useMemo(
-    () => BUILTIN_PATTERNS.filter((p) => p.category === activeCategory),
-    [activeCategory],
+  const visiblePatterns: PatternDef[] = useMemo(
+    () =>
+      activeCategory === '我的'
+        ? customs
+        : BUILTIN_PATTERNS.filter((p) => p.category === activeCategory),
+    [activeCategory, customs],
   );
+
+  function handleEditorSave(draft: CustomPatternDraft) {
+    if (!editor) return;
+    const saved =
+      editor.mode === 'edit' && editor.editId
+        ? updateCustomPattern(editor.editId, draft)
+        : addCustomPattern(draft);
+    if (!saved) {
+      showToast('簡譜有錯，沒有儲存');
+      return;
+    }
+    setEditor(null);
+    setActiveCategory('我的');
+    const fit = patternFit(saved, activeRangeBounds);
+    handleSelectPattern(saved, fit);
+    showToast(editor.mode === 'edit' ? '已儲存' : `已加到「我的」：${saved.name}`);
+  }
+
+  function handleDelete(id: string) {
+    deleteCustomPattern(id);
+    setConfirmDeleteId(null);
+    setCardMenuId(null);
+    setEditor(null);
+    if (settings.patternId === id) {
+      onUpdateSettings({ patternId: BUILTIN_PATTERNS[0]!.id });
+    }
+    showToast('已刪除');
+  }
+
+  function handleExport() {
+    if (customs.length === 0) {
+      showToast('「我的」還沒有圖案可以匯出');
+      return;
+    }
+    const blob = new Blob([buildCustomPatternsExport(customs)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = customPatternsExportFileName();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast(`已匯出 ${customs.length} 個圖案`);
+  }
+
+  async function handleImportFile(file: File | undefined) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const r = importCustomPatterns(text);
+      setActiveCategory('我的');
+      const parts = [`新增 ${r.added} 個`];
+      if (r.skipped) parts.push(`${r.skipped} 個已經有了`);
+      if (r.invalid) parts.push(`${r.invalid} 個讀不懂`);
+      showToast(`匯入完成：${parts.join('，')}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '匯入失敗');
+    }
+  }
 
   const hasRangeError = useMemo(() => {
     try {
@@ -171,15 +286,10 @@ export function PatternMenu({
         <button
           type="button"
           className="custom-pattern-btn"
-          onClick={onShowCustomNotice}
+          onClick={openNewEditor}
         >
           ＋ 自訂圖案
         </button>
-        {customNoticeOpen && (
-          <div className="custom-notice-pill" role="status">
-            第 6 步開放
-          </div>
-        )}
       </aside>
 
       {/* 中間圖案卡片區（手機最上方含我的音域卡片＋分類膠囊；iPad 左欄最上方含我的音域卡片全寬） */}
@@ -209,7 +319,39 @@ export function PatternMenu({
         <header className="pattern-main-header">
           <h2 className="pattern-cat-title">{currentCategoryInfo.label}</h2>
           <p className="pattern-cat-desc">{currentCategoryInfo.description}</p>
+          {activeCategory === '我的' && (
+            <div className="my-pattern-actions">
+              <button type="button" className="my-action-btn is-primary" onClick={openNewEditor}>
+                ＋ 新增
+              </button>
+              <button type="button" className="my-action-btn" onClick={handleExport}>
+                匯出
+              </button>
+              <button
+                type="button"
+                className="my-action-btn"
+                onClick={() => importInputRef.current?.click()}
+              >
+                匯入
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={(e) => {
+                  void handleImportFile(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+          )}
         </header>
+        {toast && (
+          <div className="pattern-out-toast is-info" role="status">
+            {toast}
+          </div>
+        )}
 
         {outOfRangeNotice && (
           <div className="pattern-out-toast" role="status">
@@ -219,20 +361,98 @@ export function PatternMenu({
 
         {visiblePatterns.length === 0 ? (
           <div className="pattern-empty-state">
-            <p>尚無自訂圖案（第 6 步開放）</p>
+            <p>還沒有自訂圖案。</p>
+            <p>按「＋ 新增」自己寫一條，或在任何內建圖案右上角按「⋯」→「複製並編輯」。</p>
+            <button type="button" className="my-action-btn is-primary" onClick={openNewEditor}>
+              ＋ 新增圖案
+            </button>
           </div>
         ) : (
           <div className="pattern-grid">
             {visiblePatterns.map((pat) => {
               const fit = patternFit(pat, activeRangeBounds);
+              const mine = isCustomPattern(pat);
+              const menuOpen = cardMenuId === pat.id;
+              const idx = mine ? customs.findIndex((c) => c.id === pat.id) : -1;
               return (
-                <PatternCard
-                  key={pat.id}
-                  pattern={pat}
-                  selected={pat.id === selectedPattern.id}
-                  fit={fit}
-                  onSelect={() => handleSelectPattern(pat, fit)}
-                />
+                <div key={pat.id} className="pattern-card-wrap">
+                  <PatternCard
+                    pattern={pat}
+                    selected={pat.id === selectedPattern.id}
+                    fit={fit}
+                    onSelect={() => handleSelectPattern(pat, fit)}
+                  />
+                  <button
+                    type="button"
+                    className={`pattern-card-more ${menuOpen ? 'is-open' : ''}`}
+                    aria-label={`${pat.name} 更多動作`}
+                    aria-expanded={menuOpen}
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      setCardMenuId(menuOpen ? null : pat.id);
+                    }}
+                  >
+                    ⋯
+                  </button>
+                  {menuOpen && (
+                    <div className="pattern-card-menu" role="menu">
+                      {mine && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setCardMenuId(null);
+                            setEditor({ mode: 'edit', editId: pat.id, draft: draftFromPattern(pat, false) });
+                          }}
+                        >
+                          編輯
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setCardMenuId(null);
+                          setEditor({ mode: 'copy', draft: draftFromPattern(pat, true) });
+                        }}
+                      >
+                        複製並編輯
+                      </button>
+                      {mine && idx > 0 && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => moveCustomPattern(pat.id, -1)}
+                        >
+                          往前移
+                        </button>
+                      )}
+                      {mine && idx >= 0 && idx < customs.length - 1 && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => moveCustomPattern(pat.id, 1)}
+                        >
+                          往後移
+                        </button>
+                      )}
+                      {mine && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="is-danger"
+                          onClick={() =>
+                            confirmDeleteId === pat.id
+                              ? handleDelete(pat.id)
+                              : setConfirmDeleteId(pat.id)
+                          }
+                        >
+                          {confirmDeleteId === pat.id ? '再按一次刪除' : '刪除'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -314,6 +534,18 @@ export function PatternMenu({
         onApplySettings={onUpdateSettings}
         onClose={() => setRangeTestOpen(false)}
       />
+      {editor && (
+        <PatternEditorSheet
+          mode={editor.mode}
+          initial={editor.draft}
+          settings={settings}
+          onCancel={() => setEditor(null)}
+          onSave={handleEditorSave}
+          {...(editor.mode === 'edit' && editor.editId
+            ? { onDelete: () => handleDelete(editor.editId!) }
+            : {})}
+        />
+      )}
     </div>
   );
 }

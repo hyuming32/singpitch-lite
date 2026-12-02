@@ -1,7 +1,7 @@
 import re
 s=open('content.html',encoding='utf-8').read()
 BASE='https://sing.fun2young.com/manual/'
-VER='20261129b'  # 換圖時改這個，避免讀者瀏覽器用舊圖
+VER='20261201'  # 換圖時改這個，避免讀者瀏覽器用舊圖
 s=s.replace('src="img/','src="'+BASE+'img/')
 s=re.sub(r'<section[^>]*>','<div>',s).replace('</section>','</div>')
 st={
@@ -28,8 +28,8 @@ s=s.replace('<span class="ok">','<span style="color:#1f9d55;font-weight:bold">')
 demo='''<table style="border-collapse:collapse;margin:.6em 0 1em;font-size:.95em;background:#f7f5ee"><tr><td style="padding:4px 8px;color:#555">原本音型</td>'''+''.join(f'<td style="padding:4px 10px;text-align:center"><b>{n}</b></td><td></td>' for n in '12321')+'''</tr><tr><td style="padding:4px 8px;color:#555">影子練習</td>'''+''.join(f'<td style="padding:4px 10px;text-align:center"><b>{n}</b></td><td style="padding:4px 10px;text-align:center;color:#1d6fe0;border:1px dashed #1d6fe0">唱</td>' for n in '12321')+'''</tr><tr><td style="padding:4px 8px;color:#555">判斷結果</td>'''+''.join(f'<td></td><td style="padding:4px 10px;text-align:center;font-weight:bold;color:{c}">{t}</td>' for t,c in [('✓','#1f9d55'),('✓','#1f9d55'),('↑+32','#d63b3b'),('✓','#1f9d55'),('—','#8a8f99')])+'</tr></table>'
 s=re.sub(r'<div class="shadow-demo">.*?</div>\s*</div>',demo,s,flags=re.S)
 intro=f'''<p><img style="max-width:100%;height:auto;border-radius:8px;border:1px solid #d4dbe8" src="{BASE}img/05_shadow.jpg" alt="SingPitch-Lite 影子練習畫面"></p>
-<p><b>SingPitch-Lite</b> 是一個免安裝的網頁音準練唱 App：30 種練唱音型、能逐音判斷準不準的<b>影子練習</b>，也能匯入 MIDI 跟著伴奏與歌詞練歌。打開 <a href="https://sing.fun2young.com">https://sing.fun2young.com</a> 就能用，手機、平板、電腦都可以，資料只存在你自己的裝置上。</p>
-<p>📄 <a href="{BASE}SingPitch-Lite-使用手冊.pdf">下載 PDF 版使用手冊</a></p>
+<p><b>SingPitch-Lite</b> 是一個免安裝的網頁音準練唱 App：52 種練唱音型（含暖聲練習曲、視唱階梯 16 課）、照小節與換氣排的節奏、能逐音判斷準不準的<b>影子練習</b>，可以用簡譜鍵盤自訂圖案，也能匯入 MIDI 跟著伴奏與歌詞練歌。打開 <a href="https://sing.fun2young.com">https://sing.fun2young.com</a> 就能用，手機、平板、電腦都可以，資料只存在你自己的裝置上。</p>
+<p>📄 <a href="{BASE}SingPitch-Lite-使用手冊.pdf?v={VER}">下載 PDF 版使用手冊</a>（手冊 V1.5・修訂日 2026-12-01）</p>
 <!--more-->'''
 out=intro+re.sub(r' class="[^"]+"','',s)
 out=re.sub(r'(/manual/img/[^"?]+\.jpg)"',r'\1?v='+VER+'"',out)

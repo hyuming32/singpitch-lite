@@ -1,9 +1,12 @@
 import re
+# 改版時只改這兩行：手冊版本跟 App 版本（package.json）一致
+VERSION='V1.5'
+REVISED='2026-12-01'
 body=open('content.html',encoding='utf-8').read()
 css=r'''
 @page{size:A4;margin:16mm 15mm 18mm;
  @bottom-center{content:"第 " counter(page) " 頁";font:9pt "Noto Sans CJK TC";color:#888}
- @top-right{content:"SingPitch-Lite 使用手冊";font:8.5pt "Noto Sans CJK TC";color:#9aa}}
+ @top-right{content:"SingPitch-Lite 使用手冊 __VER__ · 修訂 __REV__";font:8.5pt "Noto Sans CJK TC";color:#9aa}}
 @page:first{margin:0;@bottom-center{content:none}@top-right{content:none}}
 *{box-sizing:border-box}
 body{font-family:"Noto Sans CJK TC","Noto Sans TC",sans-serif;font-size:10.8pt;line-height:1.65;color:#1d2433;margin:0}
@@ -12,12 +15,14 @@ body{font-family:"Noto Sans CJK TC","Noto Sans TC",sans-serif;font-size:10.8pt;l
 .cover h1{font-size:40pt;margin:14px 0 4px;font-weight:800;letter-spacing:.5px}
 .cover h1 span{color:#4aa3ff}
 .cover .sub{font-size:14pt;color:#b8c6e6;margin:0 0 18px}
-.cover img.hero{width:100%;border-radius:10px;border:1px solid #2a3a5e;box-shadow:0 10px 30px rgba(0,0,0,.45)}
-.cover .feats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.cover img.hero{width:100%;height:84mm;object-fit:cover;object-position:top;border-radius:10px;border:1px solid #2a3a5e;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.cover .feats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .cover .feat{background:#16233f;border:1px solid #263a63;border-radius:8px;padding:10px 12px}
 .cover .feat b{color:#6ec1ff;display:block;font-size:11pt}
 .cover .feat span{font-size:9.5pt;color:#c3cfe8}
 .cover .foot{position:absolute;left:20mm;right:20mm;bottom:18mm;font-size:9.5pt;color:#9fb0d4;display:flex;justify-content:space-between;border-top:1px solid #2a3a5e;padding-top:8px}
+.cover .ver{display:inline-block;margin:0 0 16px;padding:6px 14px;border-radius:8px;background:#1d6fe0;color:#fff;font-size:11pt;font-weight:700;letter-spacing:.3px}
+.cover .ver small{font-weight:400;color:#d6e6ff;margin-left:8px}
 .cover .logo{width:46px;height:46px;border-radius:10px;vertical-align:middle;margin-right:10px}
 section{page-break-before:always}
 section#toc{page-break-before:auto}
@@ -55,15 +60,20 @@ ol.steps li::before{content:counter(s);position:absolute;left:10px;top:6px;width
 cover='''<div class="cover">
 <div class="badge">USER MANUAL · 繁體中文使用手冊</div>
 <h1><img class="logo" src="img/icon.png">SingPitch-<span>Lite</span></h1>
-<p class="sub">網頁版音準練唱：音階、影子練習、MIDI 伴奏與歌詞</p>
+<p class="sub">網頁版音準練唱：音階、影子練習、自訂圖案、MIDI 伴奏與歌詞</p>
+<div class="ver">手冊版本 __VER__ <small>修訂日 __REV__ · 適用 App __VER__</small></div>
 <img class="hero" src="img/05_shadow.jpg">
 <div class="feats">
+<div class="feat"><b>照小節唱、留拍換氣</b><span>強拍開唱、節拍器滴答答答、句尾留一拍吸氣，換調和弦後空一拍再開唱。</span></div>
 <div class="feat"><b>影子練習</b><span>示範一個音、空一拍給你唱，只在空拍裡判斷，逐音標出準、偏高、偏低。</span></div>
-<div class="feat"><b>30 種練唱音型</b><span>五聲、大小調、琶音、滑音警笛、半音階，自動依音域換調。</span></div>
+<div class="feat"><b>52 種練唱音型＋自訂</b><span>暖聲練習曲、視唱階梯 16 課、五聲、大小調、琶音、滑音；也能用簡譜鍵盤自己寫、匯出分享。</span></div>
 <div class="feat"><b>MIDI 歌曲練唱</b><span>分軌伴奏混音、小節與拍點樂譜、進度拉桿、歌詞逐字變色。</span></div>
+<div class="feat"><b>卡拉OK 歌曲包</b><span>人聲、伴奏、原曲三軌，逐字歌詞，可變速、移調。</span></div>
 <div class="feat"><b>練習紀錄</b><span>每天練了什麼、練到哪個調、幾遍幾分鐘，可匯出 CSV。</span></div>
 </div>
-<div class="foot"><span>網址：https://sing.fun2young.com</span><span>手冊版本 2026-11-29 · Safari／Chrome／Edge</span></div>
+<div class="foot"><span>網址：https://sing.fun2young.com</span><span>手冊 __VER__ · 修訂日 __REV__ · Safari／Chrome／Edge</span></div>
 </div>'''
 html=f'<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>SingPitch-Lite 使用手冊</title><style>{css}</style></head><body>{cover}{body}</body></html>'
+html=html.replace('__VER__',VERSION).replace('__REV__',REVISED)
 open('manual.html','w',encoding='utf-8').write(html)
+print('manual.html', VERSION, REVISED)

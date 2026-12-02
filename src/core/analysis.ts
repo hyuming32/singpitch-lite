@@ -1,5 +1,6 @@
 import { A4_DEFAULT, sungHzToDisplayMidi } from './notes';
 import { isNoteClippedBySeekStart } from './midiSeek';
+import { PITCH_HOP } from './pitchConfig';
 
 export interface AnalysisTarget {
   start: number;
@@ -221,6 +222,13 @@ export const SHADOW_SKIP_HEAD_SEC = 0.12;
 export const SHADOW_METRO_EXCLUDE_SEC = 0.06;
 export const SHADOW_MIN_VOICED_FRAMES = 3;
 
+// 參考版離線轉譜每幀 10 ms，八幀相當於每端 80 ms。
+const SHADOW_MAX_TRIM_SEC = 8 * 0.01;
+const SHADOW_UNCERTAIN_CENTS = 35;
+const SHADOW_UNCERTAIN_DEVIATION = 30;
+// 抵消頻率轉 MIDI 在音分邊界的浮點誤差。
+const CENTS_EPSILON = 1e-8;
+
 export type ShadowNoteStatus = 'ok' | 'high' | 'low' | 'unsung';
 
 export interface ShadowAnalysisOptions extends AnalysisOptions {
@@ -239,6 +247,8 @@ export interface ShadowNoteResult {
   medianCents: number | null;
   isOctaveError: boolean;
   badgeText: string;
+  /** 固定音高偏差大或中段波動大時標記。 */
+  uncertain?: boolean;
 }
 
 export interface ShadowPassSummary {
@@ -290,6 +300,18 @@ function formatShadowBadge(
   return { badgeText: `↓−${absCents}`, isOctaveError };
 }
 
+/** 取時間順序的中段，並以母體標準差衡量該段音高波動。 */
+function stableCentsMedian(cents: readonly number[], maxTrim: number) {
+  const trim = Math.min(maxTrim, Math.floor(cents.length * 0.2));
+  const body = trim > 0 ? cents.slice(trim, cents.length - trim) : cents;
+  const medianCents = median(body);
+  if (medianCents === null) return null;
+
+  const mean = body.reduce((sum, value) => sum + value, 0) / body.length;
+  const variance = body.reduce((sum, value) => sum + (value - mean) ** 2, 0) / body.length;
+  return { medianCents, deviation: Math.sqrt(variance) };
+}
+
 /** 針對影子練習空拍進行即時音準判斷（不影響既有 analyzeNotes 行為） */
 export function analyzeShadowNotes(
   targets: readonly AnalysisTarget[],
@@ -318,6 +340,15 @@ export function analyzeShadowNotes(
     .map((f) => ({ t: f.t - latency, hz: f.hz, db: f.db }))
     .filter((f) => !isExcludedByClick(f.t, sortedClicks, metroExcludeSec))
     .sort((a, b) => a.t - b.t);
+
+  // 以實際幀間隔換算上限，適應裝置取樣率；中位數可排除節拍器等短缺口。
+  const intervals: number[] = [];
+  for (let i = 1; i < adjusted.length; i++) {
+    const delta = adjusted[i]!.t - adjusted[i - 1]!.t;
+    if (delta > 0 && Number.isFinite(delta)) intervals.push(delta);
+  }
+  const hopSec = median(intervals) ?? PITCH_HOP / 48000;
+  const maxTrim = Math.round(SHADOW_MAX_TRIM_SEC / hopSec + 1e-8);
 
   return targets.map((target) => {
     const winStart = target.start + skipHead;
@@ -357,7 +388,9 @@ export function analyzeShadowNotes(
       };
     }
 
-    const rawMedian = median(centsList);
+    const isGlide = target.endMidi !== undefined;
+    const stable = isGlide ? null : stableCentsMedian(centsList, maxTrim);
+    const rawMedian = isGlide ? median(centsList) : stable?.medianCents ?? null;
     if (rawMedian === null) {
       return {
         status: 'unsung',
@@ -368,7 +401,11 @@ export function analyzeShadowNotes(
     }
 
     const rounded = Math.round(rawMedian);
-    const tol = target.endMidi !== undefined ? glideTolerance : tolerance;
+    const tol = isGlide ? glideTolerance : tolerance + CENTS_EPSILON;
+    const uncertain = stable !== null && (
+      Math.abs(stable.medianCents) + CENTS_EPSILON >= SHADOW_UNCERTAIN_CENTS ||
+      stable.deviation + CENTS_EPSILON >= SHADOW_UNCERTAIN_DEVIATION
+    );
     const status: ShadowNoteStatus =
       Math.abs(rawMedian) <= tol ? 'ok' : rawMedian > tol ? 'high' : 'low';
     const { badgeText, isOctaveError } = formatShadowBadge(status, rounded);
@@ -378,6 +415,7 @@ export function analyzeShadowNotes(
       medianCents: rounded,
       isOctaveError,
       badgeText,
+      ...(uncertain ? { uncertain } : {}),
     };
   });
 }

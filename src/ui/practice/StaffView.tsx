@@ -943,6 +943,11 @@ export function StaffView({
                 fontSize={isTablet ? 12 : 10}
                 fontWeight="700"
                 fill={badgeColor}
+                opacity={
+                  shadowRes.uncertain && !shadowRes.isOctaveError && shadowRes.status !== 'ok'
+                    ? 0.65
+                    : undefined
+                }
                 className={`shadow-note-badge is-${shadowRes.status}`}
               >
                 {shadowRes.badgeText}

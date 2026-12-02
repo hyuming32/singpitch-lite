@@ -35,6 +35,12 @@ function median(values: readonly number[]): number {
   return (sorted[mid - 1]! + sorted[mid]!) * 0.5;
 }
 
+interface YINOptions {
+  antiAlias?: boolean;
+  firstPowerRatio?: number;
+  threshold?: number;
+}
+
 /** FFT 加速 YIN 音高偵測器（含八度修正、跳音確認與起音確認） */
 export class YIN {
   private history: number[] = [];
@@ -42,6 +48,20 @@ export class YIN {
   private octaveCount = 0;
   private pending: number | null = null;
   private pendingCount = 0;
+
+  private readonly antiAlias: boolean;
+  private readonly firstPowerRatio: number;
+  private readonly threshold: number;
+
+  constructor({
+    antiAlias = true,
+    firstPowerRatio = 0.02,
+    threshold = YIN_THRESHOLD,
+  }: YINOptions = {}) {
+    this.antiAlias = antiAlias;
+    this.firstPowerRatio = firstPowerRatio;
+    this.threshold = threshold;
+  }
 
   /** 重設偵測器內部狀態 */
   reset(): void {
@@ -98,7 +118,7 @@ export class YIN {
       }
       firstPower = firstSumSq / half;
     }
-    if (firstPower < Math.pow(10, gateDb / 10) || firstPower < rms * rms * 0.05) {
+    if (firstPower < Math.pow(10, gateDb / 10) || firstPower < rms * rms * this.firstPowerRatio) {
       this.reset();
       return [0.0, db];
     }
@@ -112,12 +132,23 @@ export class YIN {
         x[i] = samples[i]!;
       }
     } else {
+      // 先以雙極低通抑制折疊，再沿用原本的方塊平均。
+      const alpha = this.antiAlias ? 1 - Math.exp(-2 * Math.PI * 0.38 / factor) : 1;
+      let stage1 = samples[0]!;
+      let stage2 = stage1;
       const invFactor = 1 / factor;
       for (let i = 0; i < nDown; i++) {
         let acc = 0;
         const base = i * factor;
         for (let k = 0; k < factor; k++) {
-          acc += samples[base + k]!;
+          const sample = samples[base + k]!;
+          if (this.antiAlias) {
+            stage1 += alpha * (sample - stage1);
+            stage2 += alpha * (stage1 - stage2);
+            acc += stage2;
+          } else {
+            acc += sample;
+          }
         }
         x[i] = acc * invFactor;
       }
@@ -184,7 +215,7 @@ export class YIN {
 
     let tau: number | null = null;
     for (let j = minTau; j < maxTau; j++) {
-      if (cmnd[j]! < YIN_THRESHOLD) {
+      if (cmnd[j]! < this.threshold) {
         while (j + 1 <= maxTau && cmnd[j + 1]! < cmnd[j]!) {
           j++;
         }

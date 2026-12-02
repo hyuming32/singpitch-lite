@@ -140,12 +140,14 @@ describe('analyzeShadowNotes 與 summarizeShadowPass', () => {
       medianCents: 38,
       isOctaveError: false,
       badgeText: '↑+38',
+      uncertain: true,
     });
     expect(res[2]).toEqual({
       status: 'low',
       medianCents: -42,
       isOctaveError: false,
       badgeText: '↓−42',
+      uncertain: true,
     });
     expect(res[3]).toEqual({
       status: 'unsung',
@@ -196,6 +198,84 @@ describe('analyzeShadowNotes 與 summarizeShadowPass', () => {
     expect(res[1]!.medianCents).toBe(-1200);
     expect(res[1]!.isOctaveError).toBe(true);
     expect(res[1]!.badgeText).toBe('低八度');
+  });
+
+  const target = { start: 0, dur: 1, midi: 69 };
+  const hop = 512 / 48000;
+
+  function analyzeCents(cents: readonly number[]) {
+    const frames = cents.map((value, i) => ({
+      t: 0.15 + i * hop,
+      hz: midiToHz(target.midi + value / 100),
+      db: -20,
+    }));
+    return analyzeShadowNotes([target], frames)[0]!;
+  }
+
+  it('排除偏高起音，讓原本全窗中位數偏高的音判為準', () => {
+    const cents = [60, 60, 60, 60, 0, 0, 0, 0, 0, 60];
+    // 全窗中間兩值為 0 和 60，舊中位數為 30 cents。
+    expect(analyzeCents(cents)).toMatchObject({ status: 'ok', medianCents: 0 });
+  });
+
+  it('排除尾端滑音，保留中段的音準與信心', () => {
+    expect(analyzeCents([0, 0, 0, 0, 0, 0, 0, 0, -80, -160])).toEqual(
+      analyzeCents(Array(10).fill(0)),
+    );
+  });
+
+  it('以 48 kHz 實際幀間隔將每端修剪上限換算為八幀', () => {
+    const note = Array(60).fill(0);
+    note.fill(300, 0, 8);
+    expect(analyzeCents(note).uncertain).toBeUndefined();
+    note[8] = 300;
+    expect(analyzeCents(note)).toMatchObject({ status: 'ok', uncertain: true });
+  });
+
+  it.each([
+    [24, 'ok'], [25, 'ok'], [26, 'high'],
+    [-24, 'ok'], [-25, 'ok'], [-26, 'low'],
+  ])('以未取整的穩定中位數判斷 %s cents 為 %s', (cents, status) => {
+    expect(analyzeCents(Array(5).fill(cents))).toMatchObject({ status, medianCents: cents });
+  });
+
+  it.each([34, -34, 35, -35])('以 35 cents 為偏差不確定門檻（%s）', (cents) => {
+    expect(analyzeCents(Array(5).fill(cents)).uncertain).toBe(
+      Math.abs(cents) >= 35 ? true : undefined,
+    );
+  });
+
+  it.each([29, 30])('以 30 cents 為標準差不確定門檻（%s）', (deviation) => {
+    const result = analyzeCents([0, -deviation, deviation, -deviation, deviation, 0]);
+    expect(result.status).toBe('ok');
+    expect(result.uncertain).toBe(deviation >= 30 ? true : undefined);
+  });
+
+  it('有效幀少於五幀時使用全窗中位數', () => {
+    expect(analyzeCents([80, 80, 0, 0])).toMatchObject({ status: 'high', medianCents: 40 });
+    expect(analyzeCents([80, 0]).status).toBe('unsung');
+  });
+
+  it.each([[49, 'ok'], [51, 'high']])('滑音目標維持全窗中位數與 ±50 cents（%s）', (offset, status) => {
+    const glide = { ...target, endMidi: 74 };
+    const frames = Array.from({ length: 10 }, (_, i) => {
+      const t = 0.15 + i * hop;
+      const cents = i < 2 || i >= 7 ? offset * 2 : 0;
+      return { t, hz: midiToHz(glide.midi + 5 * t + cents / 100), db: -20 };
+    });
+    const result = analyzeShadowNotes([glide], frames)[0]!;
+    expect(result).toMatchObject({ status, medianCents: offset });
+    expect(result.uncertain).toBeUndefined();
+  });
+
+  it('高八度仍顯示原徽章，即使結果帶有不確定標記', () => {
+    expect(analyzeCents(Array(5).fill(1200))).toMatchObject({
+      status: 'high',
+      medianCents: 1200,
+      isOctaveError: true,
+      badgeText: '高八度',
+      uncertain: true,
+    });
   });
 
   it('summarizeShadowPass 彙整文字數字正確且無分數／等第', () => {

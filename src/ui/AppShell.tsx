@@ -631,6 +631,10 @@ export function AppShell() {
                   <br />
                   <code className="app-release-code">{swState.release}</code>
                 </p>
+                <p className="app-version-text">
+                  鋼琴音色：VSO2（Versilian Studios Orchestra 2），採用
+                  CC BY 3.0 授權
+                </p>
               </div>
             </div>
           </div>

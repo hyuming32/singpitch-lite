@@ -2,10 +2,12 @@ import type { BackingSegmentFrames } from '../dsp/backing';
 import {
   createMixerState,
   renderStereoBlock,
+  setPianoBank,
   stopExerciseVoices,
   type GainBus,
   type MixerState,
 } from '../dsp/mixer';
+import { parsePianoBank } from '../dsp/sampledPiano';
 import type { SchedEvent } from '../dsp/schedule';
 
 // AudioWorklet 全域型別宣告（不依賴額外套件）
@@ -33,6 +35,7 @@ export type WorkletInMessage =
   | { type: 'muteKeys'; value: boolean }
   | { type: 'backingLoad'; pcm: ArrayBuffer; frames: number }
   | { type: 'backingClear' }
+  | { type: 'pianoBank'; buf: ArrayBuffer }
   | {
       type: 'backingMap';
       segments: BackingSegmentFrames[];
@@ -162,6 +165,9 @@ class SingPitchEngineProcessor extends AudioWorkletProcessor {
         break;
       case 'backingLoad':
         this.state.backingPlayer.load(new Int16Array(msg.pcm), msg.frames);
+        break;
+      case 'pianoBank':
+        setPianoBank(this.state, parsePianoBank(msg.buf));
         break;
       case 'backingClear':
         this.state.backingPlayer.clear();

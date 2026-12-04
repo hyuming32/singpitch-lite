@@ -103,3 +103,10 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## 鋼琴取樣（真實鋼琴音色）
+
+- **專案名稱**：tonejs-instruments（Nicholaus P. Brosowsky）所整理的鋼琴取樣，原始音源為 VSO2（Versilian Studios Orchestra 2）
+- **來源網址**：https://github.com/nbrosowsky/tonejs-instruments （samples/piano）
+- **使用範圍**：`src/audio/assets/piano.bin`（由 C2–C7 每 3 個半音一個取樣，轉成 32 kHz 單聲道 16-bit 後打包，並加上淡出）
+- **授權條款**：Creative Commons Attribution 3.0（CC BY 3.0）https://creativecommons.org/licenses/by/3.0/ — 已改作（裁切、重新取樣、淡出、音量正規化）

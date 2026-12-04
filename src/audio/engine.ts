@@ -14,6 +14,7 @@ import {
 } from './dsp/schedule';
 import type { WorkletInMessage } from './worklet/engine.worklet';
 import workletUrl from './worklet/engine.worklet.ts?worker&url';
+import pianoBankUrl from './assets/piano.bin?url';
 
 export type PositionCallback = (
   sec: number,
@@ -131,6 +132,11 @@ export class AudioEngine {
       };
 
       node.connect(ctx.destination);
+      // 載入真實鋼琴取樣（失敗時維持內建合成音色）
+      void fetch(pianoBankUrl)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('piano'))))
+        .then((buf) => node.port.postMessage({ type: 'pianoBank', buf }, [buf]))
+        .catch(() => {});
       this.ctx = ctx;
       this.node = node;
 

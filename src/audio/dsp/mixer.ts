@@ -3,6 +3,7 @@ import { MetronomeClick } from './click';
 import { DrumSynth } from './drums';
 import { AccompSynth } from './instruments';
 import { AdditivePiano } from './piano';
+import type { PianoBank } from './sampledPiano';
 import type { SchedEvent } from './schedule';
 import { GlideVoice } from './voice';
 
@@ -107,6 +108,15 @@ export function createMixerState(
     bufBackingL: new Float32Array(bufSize),
     bufBackingR: new Float32Array(bufSize),
   };
+}
+
+/** 把真實鋼琴取樣庫設給所有鋼琴音源 */
+export function setPianoBank(state: MixerState, bank: PianoBank | null): void {
+  state.melodyPiano.setBank(bank);
+  state.melodySingPiano.setBank(bank);
+  state.padPiano.setBank(bank);
+  state.cadencePiano.setBank(bank);
+  state.keysPiano.setBank(bank);
 }
 
 /** 停止所有練習音源（不影響對音鋼琴 keys） */
